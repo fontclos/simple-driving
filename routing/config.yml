@@ -1,0 +1,76 @@
+graphhopper:
+  # OpenStreetMap input file PBF (Piemonte / Nord-Ovest Italy)
+  datareader.file: routing/data/nord-ovest-latest.osm.pbf
+  graph.location: routing/graph-cache
+
+  # Directory for our custom model JSON files
+  custom_models.directory: routing/custom_models
+
+  # Exclude pedestrian/cycling-only ways to keep the car graph small and fast
+  import.osm.ignored_highways: footway,construction,cycleway,path,steps,bridleway
+
+  # Encoded values required for simplicity scoring, turn_penalty, and path details
+  graph.encoded_values: >-
+    car_access|block_private=false,
+    car_average_speed,
+    road_access,
+    road_class,
+    road_class_link,
+    road_environment,
+    roundabout,
+    orientation,
+    curvature,
+    lanes,
+    max_speed,
+    max_width,
+    surface,
+    smoothness,
+    toll,
+    osm_way_id
+
+  profiles:
+    # Base car profile with turn costs enabled (used both for fastest baseline via CH
+    # and for flexible simplicity/corridor custom_model queries with ch.disable=true)
+    - name: car
+      turn_costs:
+        vehicle_types: [motorcar, motor_vehicle]
+        u_turn_costs: 90
+        allow_turn_penalty_in_request: true
+      custom_model_files: [car.json, car_avoid_private_etc.json]
+
+  # Flexible bidirectional A* is fast on Nord-Ovest (~50-250 ms) and avoids a 10+ min
+  # edge-based CH build on first run; our simplicity & corridor queries require flexible mode anyway.
+  profiles_ch: []
+  profiles_lm: []
+
+  prepare.ch.threads: 2
+  prepare.lm.threads: 2
+  prepare.lm.landmarks: 16
+  prepare.min_network_size: 200
+
+  # Allow flexible custom_model + turn_penalty queries without overly tight limits
+  routing.non_ch.max_waypoint_distance: 1000000
+  routing.max_visited_nodes: 2000000
+  routing.timeout_ms: 30000
+  routing.snap_preventions_default: tunnel, bridge, ferry
+
+  graph.dataaccess.default_type: RAM_STORE
+
+server:
+  application_connectors:
+    - type: http
+      port: 8989
+      bind_host: 127.0.0.1
+      max_request_header_size: 50k
+  request_log:
+    appenders: []
+  admin_connectors:
+    - type: http
+      port: 8990
+      bind_host: 127.0.0.1
+
+logging:
+  level: INFO
+  appenders:
+    - type: console
+      threshold: INFO

@@ -1,0 +1,16 @@
+# Large OSM & GraphHopper data files
+routing/data/
+routing/graph-cache/
+*.osm.pbf
+*.jar
+
+# Python
+backend/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Logs & OS
+*.log
+.DS_Store
+.env

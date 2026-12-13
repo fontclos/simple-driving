@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Simple Driving — Piemonte Round-Trip Sandbox</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%2310b981'/><path d='M9 21 L16 9 L23 21' fill='none' stroke='%23052e16' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>"
+    />
+    <link
+      href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
+      rel="stylesheet"
+    />
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <!-- Left Control & Results Sidebar -->
+      <aside id="sidebar">
+        <header class="brand">
+          <div>
+            <h1>Simple Driving</h1>
+            <p class="subtitle">Piemonte · Simplest &amp; Symmetric A ↔ B Sandbox</p>
+          </div>
+          <span id="status-pill" class="pill pill-loading">Checking engine…</span>
+        </header>
+
+        <!-- Presets -->
+        <section class="panel">
+          <div class="panel-title">Piemonte Test Drives</div>
+          <div id="presets-list" class="preset-chips"></div>
+        </section>
+
+        <!-- Origin / Destination -->
+        <section class="panel">
+          <div class="panel-title row-between">
+            <span>Route Endpoints (click map or search)</span>
+            <button id="swap-btn" class="btn-ghost" title="Swap A and B">⇅ Swap</button>
+          </div>
+
+          <div class="point-input-group">
+            <span class="badge badge-a">A</span>
+            <div class="autocomplete-wrap">
+              <input id="input-origin" type="text" placeholder="Origin in Piemonte (e.g. Torino)…" autocomplete="off" />
+              <div id="results-origin" class="autocomplete-dropdown hidden"></div>
+            </div>
+          </div>
+
+          <div class="point-input-group">
+            <span class="badge badge-b">B</span>
+            <div class="autocomplete-wrap">
+              <input id="input-dest" type="text" placeholder="Destination in Piemonte (e.g. Alba)…" autocomplete="off" />
+              <div id="results-dest" class="autocomplete-dropdown hidden"></div>
+            </div>
+          </div>
+
+          <div class="hint-row">
+            <span id="click-mode-hint">Tip: Click map to set A, then B — or drag markers.</span>
+          </div>
+        </section>
+
+        <!-- Simplicity & Symmetry Controls -->
+        <section class="panel">
+          <div class="panel-title row-between">
+            <span>Simplicity &amp; Symmetry Weights</span>
+            <div class="mode-pills">
+              <button class="chip-sm" data-profile="calm">Calm</button>
+              <button class="chip-sm" data-profile="balanced">Balanced</button>
+              <button class="chip-sm" data-profile="fast_sym">Fast+Sym</button>
+            </div>
+          </div>
+
+          <div class="sliders">
+            <label class="slider-row">
+              <span>Avoid highways &amp; merges</span>
+              <input id="sl-highways" type="range" min="0" max="1" step="0.05" value="0.80" />
+              <output id="val-highways">80%</output>
+            </label>
+            <label class="slider-row">
+              <span>Avoid narrow / winding backroads</span>
+              <input id="sl-backroads" type="range" min="0" max="1" step="0.05" value="0.75" />
+              <output id="val-backroads">75%</output>
+            </label>
+            <label class="slider-row">
+              <span>Fewer turns (stay on road)</span>
+              <input id="sl-turns" type="range" min="0" max="1" step="0.05" value="0.70" />
+              <output id="val-turns">70%</output>
+            </label>
+            <label class="slider-row">
+              <span>Avoid left turns</span>
+              <input id="sl-left" type="range" min="0" max="1" step="0.05" value="0.80" />
+              <output id="val-left">80%</output>
+            </label>
+            <label class="slider-row">
+              <span>Avoid roundabouts</span>
+              <input id="sl-roundabouts" type="range" min="0" max="1" step="0.05" value="0.60" />
+              <output id="val-roundabouts">60%</output>
+            </label>
+            <label class="slider-row">
+              <span>Return-trip symmetry</span>
+              <input id="sl-symmetry" type="range" min="0" max="1" step="0.05" value="0.85" />
+              <output id="val-symmetry">85%</output>
+            </label>
+            <label class="slider-row">
+              <span>Max detour vs fastest</span>
+              <input id="sl-detour" type="range" min="10" max="100" step="5" value="35" />
+              <output id="val-detour">+35%</output>
+            </label>
+          </div>
+
+          <button id="plan-btn" class="btn-primary">Plan Simple Round Trip</button>
+        </section>
+
+        <!-- Results & Scorecard -->
+        <section id="results-section" class="panel hidden">
+          <div class="panel-title row-between">
+            <span>Round-Trip Comparison</span>
+            <span id="compute-meta" class="meta-text"></span>
+          </div>
+
+          <!-- Candidate selector tabs -->
+          <div id="pair-tabs" class="pair-tabs"></div>
+
+          <!-- Big KPI cards -->
+          <div id="kpi-grid" class="kpi-grid"></div>
+
+          <!-- Comparison table vs Fastest -->
+          <div id="comparison-table" class="comparison-table"></div>
+
+          <!-- Shared roads -->
+          <div id="shared-roads-box" class="shared-roads-box"></div>
+
+          <!-- Turn-by-turn maneuvers -->
+          <div class="maneuvers-header">
+            <button id="tab-out-steps" class="step-tab active">Outbound A → B</button>
+            <button id="tab-ret-steps" class="step-tab">Return B → A</button>
+          </div>
+          <ol id="maneuvers-list" class="maneuvers-list"></ol>
+        </section>
+
+        <div id="error-banner" class="error-banner hidden"></div>
+      </aside>
+
+      <!-- Map Canvas -->
+      <main id="map-container">
+        <div id="map"></div>
+
+        <!-- Floating Legend & Layer Toggles -->
+        <div id="map-legend" class="map-overlay">
+          <div class="legend-title">Corridor Legend</div>
+          <div class="legend-item">
+            <span class="swatch swatch-shared"></span>
+            <span>Shared A ↔ B corridor</span>
+          </div>
+          <div class="legend-item">
+            <span class="swatch swatch-out"></span>
+            <span>Outbound-only (A → B)</span>
+          </div>
+          <div class="legend-item">
+            <span class="swatch swatch-ret"></span>
+            <span>Return-only (B → A)</span>
+          </div>
+          <label class="legend-toggle">
+            <input id="toggle-fastest" type="checkbox" checked />
+            <span class="swatch swatch-fast"></span>
+            <span>Show fastest baseline</span>
+          </label>
+        </div>
+      </main>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>

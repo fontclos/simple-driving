@@ -290,12 +290,40 @@ function applyWeightPreset(name) {
   for (const [id, outId, fmt] of SLIDERS) {
     $(outId).textContent = fmt(Number($(id).value));
   }
+  document.querySelectorAll("[data-profile]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.profile === name);
+  });
   if (state.origin && state.dest) planRoundTrip();
 }
 
 document.querySelectorAll("[data-profile]").forEach((btn) => {
   btn.addEventListener("click", () => applyWeightPreset(btn.dataset.profile));
 });
+
+const gpsBtn = $("gps-btn");
+if (gpsBtn) {
+  gpsBtn.addEventListener("click", () => {
+    if (!navigator.geolocation) {
+      showError("Geolocation is not supported by this browser.");
+      return;
+    }
+    gpsBtn.textContent = "…";
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        gpsBtn.textContent = "◎";
+        const { latitude, longitude } = pos.coords;
+        setEndpoint("origin", latitude, longitude, null);
+        map.flyTo({ center: [longitude, latitude], zoom: 13 });
+        if (state.origin && state.dest) planRoundTrip();
+      },
+      (err) => {
+        gpsBtn.textContent = "◎";
+        showError(`Could not read GPS location: ${err.message}`);
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  });
+}
 
 function readPreferences() {
   return {

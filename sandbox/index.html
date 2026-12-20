@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Simple Driving — Piemonte Round-Trip Sandbox</title>
+    <title>Simple Driving — Piemonte Round-Trip Demo</title>
     <link
       rel="icon"
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%2310b981'/><path d='M9 21 L16 9 L23 21' fill='none' stroke='%23052e16' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>"
@@ -22,95 +22,92 @@
         <header class="brand">
           <div>
             <h1>Simple Driving</h1>
-            <p class="subtitle">Piemonte · Simplest &amp; Symmetric A ↔ B Sandbox</p>
+            <p class="subtitle">Piemonte · Simplest &amp; Symmetric A ↔ B</p>
           </div>
           <span id="status-pill" class="pill pill-loading">Checking engine…</span>
         </header>
 
-        <!-- Presets -->
-        <section class="panel">
-          <div class="panel-title">Piemonte Test Drives</div>
-          <div id="presets-list" class="preset-chips"></div>
-        </section>
-
-        <!-- Origin / Destination -->
+        <!-- Origin / Destination (Top, like Google Maps / Waze) -->
         <section class="panel">
           <div class="panel-title row-between">
-            <span>Route Endpoints (click map or search)</span>
+            <span>Where to? (search or click map)</span>
             <button id="swap-btn" class="btn-ghost" title="Swap A and B">⇅ Swap</button>
           </div>
 
           <div class="point-input-group">
             <span class="badge badge-a">A</span>
             <div class="autocomplete-wrap">
-              <input id="input-origin" type="text" placeholder="Origin in Piemonte (e.g. Torino)…" autocomplete="off" />
+              <input id="input-origin" type="text" placeholder="Start address (e.g. Via Po, Torino)…" autocomplete="off" />
               <div id="results-origin" class="autocomplete-dropdown hidden"></div>
             </div>
+            <button id="gps-btn" class="btn-icon" title="Use my current location">◎</button>
           </div>
 
           <div class="point-input-group">
             <span class="badge badge-b">B</span>
             <div class="autocomplete-wrap">
-              <input id="input-dest" type="text" placeholder="Destination in Piemonte (e.g. Alba)…" autocomplete="off" />
+              <input id="input-dest" type="text" placeholder="Destination (e.g. Alba, Chieri, Asti)…" autocomplete="off" />
               <div id="results-dest" class="autocomplete-dropdown hidden"></div>
             </div>
           </div>
 
           <div class="hint-row">
-            <span id="click-mode-hint">Tip: Click map to set A, then B — or drag markers.</span>
+            <span id="click-mode-hint">Click anywhere on the map to place A, then B — or drag pins.</span>
           </div>
-        </section>
 
-        <!-- Simplicity & Symmetry Controls -->
-        <section class="panel">
-          <div class="panel-title row-between">
-            <span>Simplicity &amp; Symmetry Weights</span>
+          <!-- Quick driving style + Plan CTA -->
+          <div class="style-bar">
+            <span class="style-label">Style:</span>
             <div class="mode-pills">
-              <button class="chip-sm" data-profile="calm">Calm</button>
+              <button class="chip-sm active" data-profile="calm">Calm</button>
               <button class="chip-sm" data-profile="balanced">Balanced</button>
               <button class="chip-sm" data-profile="fast_sym">Fast+Sym</button>
             </div>
           </div>
 
-          <div class="sliders">
-            <label class="slider-row">
-              <span>Avoid highways &amp; merges</span>
-              <input id="sl-highways" type="range" min="0" max="1" step="0.05" value="0.80" />
-              <output id="val-highways">80%</output>
-            </label>
-            <label class="slider-row">
-              <span>Avoid narrow / winding backroads</span>
-              <input id="sl-backroads" type="range" min="0" max="1" step="0.05" value="0.75" />
-              <output id="val-backroads">75%</output>
-            </label>
-            <label class="slider-row">
-              <span>Fewer turns (stay on road)</span>
-              <input id="sl-turns" type="range" min="0" max="1" step="0.05" value="0.70" />
-              <output id="val-turns">70%</output>
-            </label>
-            <label class="slider-row">
-              <span>Avoid left turns</span>
-              <input id="sl-left" type="range" min="0" max="1" step="0.05" value="0.80" />
-              <output id="val-left">80%</output>
-            </label>
-            <label class="slider-row">
-              <span>Avoid roundabouts</span>
-              <input id="sl-roundabouts" type="range" min="0" max="1" step="0.05" value="0.60" />
-              <output id="val-roundabouts">60%</output>
-            </label>
-            <label class="slider-row">
-              <span>Return-trip symmetry</span>
-              <input id="sl-symmetry" type="range" min="0" max="1" step="0.05" value="0.85" />
-              <output id="val-symmetry">85%</output>
-            </label>
-            <label class="slider-row">
-              <span>Max detour vs fastest</span>
-              <input id="sl-detour" type="range" min="10" max="100" step="5" value="35" />
-              <output id="val-detour">+35%</output>
-            </label>
-          </div>
-
           <button id="plan-btn" class="btn-primary">Plan Simple Round Trip</button>
+
+          <!-- Collapsible fine-tuning sliders -->
+          <details class="weights-details">
+            <summary>Tune simplicity &amp; symmetry weights</summary>
+            <div class="sliders">
+              <label class="slider-row">
+                <span>Avoid highways &amp; merges</span>
+                <input id="sl-highways" type="range" min="0" max="1" step="0.05" value="0.80" />
+                <output id="val-highways">80%</output>
+              </label>
+              <label class="slider-row">
+                <span>Avoid narrow / winding backroads</span>
+                <input id="sl-backroads" type="range" min="0" max="1" step="0.05" value="0.75" />
+                <output id="val-backroads">75%</output>
+              </label>
+              <label class="slider-row">
+                <span>Fewer turns (stay on road)</span>
+                <input id="sl-turns" type="range" min="0" max="1" step="0.05" value="0.70" />
+                <output id="val-turns">70%</output>
+              </label>
+              <label class="slider-row">
+                <span>Avoid left turns</span>
+                <input id="sl-left" type="range" min="0" max="1" step="0.05" value="0.80" />
+                <output id="val-left">80%</output>
+              </label>
+              <label class="slider-row">
+                <span>Avoid roundabouts</span>
+                <input id="sl-roundabouts" type="range" min="0" max="1" step="0.05" value="0.60" />
+                <output id="val-roundabouts">60%</output>
+              </label>
+              <label class="slider-row">
+                <span>Return-trip symmetry</span>
+                <input id="sl-symmetry" type="range" min="0" max="1" step="0.05" value="0.85" />
+                <output id="val-symmetry">85%</output>
+              </label>
+              <label class="slider-row">
+                <span>Max detour vs fastest</span>
+                <input id="sl-detour" type="range" min="10" max="100" step="5" value="35" />
+                <output id="val-detour">+35%</output>
+              </label>
+            </div>
+          </details>
         </section>
 
         <!-- Results & Scorecard -->
@@ -138,6 +135,12 @@
             <button id="tab-ret-steps" class="step-tab">Return B → A</button>
           </div>
           <ol id="maneuvers-list" class="maneuvers-list"></ol>
+        </section>
+
+        <!-- Quick Piemonte Presets -->
+        <section class="panel">
+          <div class="panel-title">Quick Piemonte Examples</div>
+          <div id="presets-list" class="preset-chips"></div>
         </section>
 
         <div id="error-banner" class="error-banner hidden"></div>

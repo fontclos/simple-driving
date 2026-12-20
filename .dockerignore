@@ -1,0 +1,11 @@
+.git
+.gitignore
+routing/data/
+routing/graph-cache/
+routing/*.log
+backend/.venv/
+**/__pycache__/
+*.pyc
+*.osm.pbf
+*.jar
+.DS_Store

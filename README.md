@@ -30,3 +30,17 @@ Requires **Java 17+** (tested with OpenJDK 21) and **Python 3.10+**.
 > First startup imports the Nord-Ovest OSM graph into `routing/graph-cache/` (~2–4 minutes). Subsequent startups load the cached graph in a few seconds.
 
 Then open `http://localhost:8000` in your browser.
+
+## Deploy Live Public Demo on GCP Cloud Run (Milan, `europe-west8`)
+
+To get a public HTTPS URL you can open on your phone or laptop (with live A/B address search, GPS location, and interactive MapLibre map — scaling to zero when idle):
+
+```bash
+# In Google Cloud Shell (or anywhere with gcloud signed in):
+git clone https://github.com/fontclos/simple-driving.git
+cd simple-driving
+./deploy/deploy-cloud-run.sh YOUR_GCP_PROJECT_ID
+```
+
+[`deploy/deploy-cloud-run.sh`](deploy/deploy-cloud-run.sh) uses [`cloudbuild.yaml`](cloudbuild.yaml) and [`Dockerfile`](Dockerfile) to pre-import the Piemonte/Nord-Ovest road graph in Cloud Build (~3–4 min) and deploy to Cloud Run (4 GiB RAM, 2 vCPU, `min-instances=0`, `max-instances=2`), printing your live `https://simple-driving-....run.app` URL when done.
+

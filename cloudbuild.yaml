@@ -1,0 +1,42 @@
+# Cloud Build pipeline: builds the Piemonte GraphHopper + FastAPI image on an 8 GB worker
+# and deploys it to Cloud Run in Milan (europe-west8).
+substitutions:
+  _REGION: europe-west8
+  _REPO: simple-driving
+  _SERVICE: simple-driving
+
+options:
+  machineType: E2_HIGHCPU_8
+  logging: CLOUD_LOGGING_ONLY
+
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:latest"
+      - .
+
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:latest"
+
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - "${_SERVICE}"
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:latest
+      - --region=${_REGION}
+      - --platform=managed
+      - --memory=4Gi
+      - --cpu=2
+      - --timeout=60
+      - --min-instances=0
+      - --max-instances=2
+      - --allow-unauthenticated
+
+images:
+  - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:latest"

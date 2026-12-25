@@ -2,11 +2,21 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Simple Driving — Piemonte Round-Trip Demo</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Simple Driving — Maps for Piemonte</title>
+    <meta
+      name="description"
+      content="Simple Driving finds the calmest, simplest driving route and plans your outbound and return trip together so you take the same familiar roads back."
+    />
     <link
       rel="icon"
-      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%2310b981'/><path d='M9 21 L16 9 L23 21' fill='none' stroke='%23052e16' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%231A73E8'/><path d='M10 21 L16 9 L22 21 L16 17.8 Z' fill='%23ffffff'/></svg>"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700&family=Roboto:wght@400;500;700&display=swap"
+      rel="stylesheet"
     />
     <link
       href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
@@ -17,161 +27,228 @@
   </head>
   <body>
     <div id="app">
-      <!-- Left Control & Results Sidebar -->
-      <aside id="sidebar">
-        <header class="brand">
-          <div>
-            <h1>Simple Driving</h1>
-            <p class="subtitle">Piemonte · Simplest &amp; Symmetric A ↔ B</p>
-          </div>
-          <span id="status-pill" class="pill pill-loading">Checking engine…</span>
-        </header>
+      <!-- Full-bleed Map Canvas -->
+      <main id="map-container" aria-label="Interactive route map">
+        <div id="map"></div>
+      </main>
 
-        <!-- Origin / Destination (Top, like Google Maps / Waze) -->
-        <section class="panel">
-          <div class="panel-title row-between">
-            <span>Where to? (search or click map)</span>
-            <button id="swap-btn" class="btn-ghost" title="Swap A and B">⇅ Swap</button>
-          </div>
-
-          <div class="point-input-group">
-            <span class="badge badge-a">A</span>
-            <div class="autocomplete-wrap">
-              <input id="input-origin" type="text" placeholder="Start address (e.g. Via Po, Torino)…" autocomplete="off" />
-              <div id="results-origin" class="autocomplete-dropdown hidden"></div>
+      <!-- Floating Google-Maps-Style Left Panel (Desktop) / Top Search + Bottom Sheet (Mobile) -->
+      <aside id="panel" aria-label="Directions panel">
+        <!-- Top Directions Card -->
+        <div id="search-card">
+          <header class="top-bar">
+            <div class="brand-row">
+              <div class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+                  <path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71L12 2z" fill="currentColor" />
+                </svg>
+              </div>
+              <h1 class="brand-title">Simple Driving</h1>
+              <span id="status-dot" class="status-dot status-loading" title="Checking routing engine…"></span>
             </div>
-            <button id="gps-btn" class="btn-icon" title="Use my current location">◎</button>
-          </div>
 
-          <div class="point-input-group">
-            <span class="badge badge-b">B</span>
-            <div class="autocomplete-wrap">
-              <input id="input-dest" type="text" placeholder="Destination (e.g. Alba, Chieri, Asti)…" autocomplete="off" />
-              <div id="results-dest" class="autocomplete-dropdown hidden"></div>
+            <!-- Driving Style Selector (Google Maps travel-mode bar style) -->
+            <div class="mode-bar" role="group" aria-label="Driving style">
+              <button class="mode-pill active" data-profile="calm" title="Avoid highways, backroads, turns &amp; match return corridor">Calm</button>
+              <button class="mode-pill" data-profile="balanced" title="Balanced simplicity &amp; time">Balanced</button>
+              <button class="mode-pill" data-profile="fast_sym" title="Faster route while keeping the same way back">Fast+Sym</button>
             </div>
-          </div>
+          </header>
 
-          <div class="hint-row">
-            <span id="click-mode-hint">Click anywhere on the map to place A, then B — or drag pins.</span>
-          </div>
-
-          <!-- Quick driving style + Plan CTA -->
-          <div class="style-bar">
-            <span class="style-label">Style:</span>
-            <div class="mode-pills">
-              <button class="chip-sm active" data-profile="calm">Calm</button>
-              <button class="chip-sm" data-profile="balanced">Balanced</button>
-              <button class="chip-sm" data-profile="fast_sym">Fast+Sym</button>
+          <!-- A -> B Input Rail -->
+          <div class="waypoints-row">
+            <div class="rail-icons" aria-hidden="true">
+              <span class="rail-dot-a"></span>
+              <span class="rail-dots"></span>
+              <svg class="rail-pin-b" viewBox="0 0 24 24" width="18" height="18">
+                <path fill="#EA4335" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/>
+              </svg>
             </div>
+
+            <div class="inputs-col">
+              <div class="input-box">
+                <input
+                  id="input-origin"
+                  type="text"
+                  placeholder="Choose starting point, or click map"
+                  autocomplete="off"
+                  aria-label="Starting point"
+                />
+                <button id="clear-origin" class="clear-btn hidden" title="Clear start" aria-label="Clear starting point">×</button>
+                <div id="results-origin" class="autocomplete-dropdown hidden"></div>
+              </div>
+
+              <div class="input-box">
+                <input
+                  id="input-dest"
+                  type="text"
+                  placeholder="Choose destination in Piemonte"
+                  autocomplete="off"
+                  aria-label="Destination"
+                />
+                <button id="clear-dest" class="clear-btn hidden" title="Clear destination" aria-label="Clear destination">×</button>
+                <div id="results-dest" class="autocomplete-dropdown hidden"></div>
+              </div>
+            </div>
+
+            <button id="swap-btn" class="swap-btn" title="Reverse starting point and destination" aria-label="Swap origin and destination">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                <path d="M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3zM9 3L5 6.99h3V14h2V6.99h3L9 3z"/>
+              </svg>
+            </button>
           </div>
 
-          <button id="plan-btn" class="btn-primary">Plan Simple Round Trip</button>
+          <!-- Action / Options Row -->
+          <div class="options-bar">
+            <button id="toggle-options" class="text-btn" aria-expanded="false">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor">
+                <path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/>
+              </svg>
+              <span>Options</span>
+            </button>
+            <span id="click-mode-hint" class="micro-hint">Click map for A, then B</span>
+            <button id="plan-btn" class="go-btn">Route</button>
+          </div>
 
-          <!-- Collapsible fine-tuning sliders -->
-          <details class="weights-details">
-            <summary>Tune simplicity &amp; symmetry weights</summary>
+          <!-- Collapsible Options Drawer -->
+          <div id="options-drawer" class="options-drawer hidden">
             <div class="sliders">
               <label class="slider-row">
                 <span>Avoid highways &amp; merges</span>
-                <input id="sl-highways" type="range" min="0" max="1" step="0.05" value="0.80" />
-                <output id="val-highways">80%</output>
+                <input id="sl-highways" type="range" min="0" max="1" step="0.05" value="0.90" />
+                <output id="val-highways">90%</output>
               </label>
               <label class="slider-row">
-                <span>Avoid narrow / winding backroads</span>
-                <input id="sl-backroads" type="range" min="0" max="1" step="0.05" value="0.75" />
-                <output id="val-backroads">75%</output>
+                <span>Avoid narrow / winding roads</span>
+                <input id="sl-backroads" type="range" min="0" max="1" step="0.05" value="0.80" />
+                <output id="val-backroads">80%</output>
               </label>
               <label class="slider-row">
                 <span>Fewer turns (stay on road)</span>
-                <input id="sl-turns" type="range" min="0" max="1" step="0.05" value="0.70" />
-                <output id="val-turns">70%</output>
+                <input id="sl-turns" type="range" min="0" max="1" step="0.05" value="0.80" />
+                <output id="val-turns">80%</output>
               </label>
               <label class="slider-row">
                 <span>Avoid left turns</span>
-                <input id="sl-left" type="range" min="0" max="1" step="0.05" value="0.80" />
-                <output id="val-left">80%</output>
+                <input id="sl-left" type="range" min="0" max="1" step="0.05" value="0.85" />
+                <output id="val-left">85%</output>
               </label>
               <label class="slider-row">
                 <span>Avoid roundabouts</span>
-                <input id="sl-roundabouts" type="range" min="0" max="1" step="0.05" value="0.60" />
-                <output id="val-roundabouts">60%</output>
+                <input id="sl-roundabouts" type="range" min="0" max="1" step="0.05" value="0.70" />
+                <output id="val-roundabouts">70%</output>
               </label>
               <label class="slider-row">
-                <span>Return-trip symmetry</span>
-                <input id="sl-symmetry" type="range" min="0" max="1" step="0.05" value="0.85" />
-                <output id="val-symmetry">85%</output>
+                <span>Same way back (A ↔ B)</span>
+                <input id="sl-symmetry" type="range" min="0" max="1" step="0.05" value="0.90" />
+                <output id="val-symmetry">90%</output>
               </label>
               <label class="slider-row">
-                <span>Max detour vs fastest</span>
-                <input id="sl-detour" type="range" min="10" max="100" step="5" value="35" />
-                <output id="val-detour">+35%</output>
+                <span>Max extra time vs fastest</span>
+                <input id="sl-detour" type="range" min="10" max="100" step="5" value="45" />
+                <output id="val-detour">+45%</output>
               </label>
             </div>
-          </details>
-        </section>
-
-        <!-- Results & Scorecard -->
-        <section id="results-section" class="panel hidden">
-          <div class="panel-title row-between">
-            <span>Round-Trip Comparison</span>
-            <span id="compute-meta" class="meta-text"></span>
+            <div class="options-footer">
+              <label class="checkbox-row">
+                <input id="toggle-fastest" type="checkbox" checked />
+                <span>Show fastest route on map</span>
+              </label>
+              <button id="apply-options-btn" class="apply-btn">Apply</button>
+            </div>
           </div>
 
-          <!-- Candidate selector tabs -->
-          <div id="pair-tabs" class="pair-tabs"></div>
+          <div id="error-banner" class="error-banner hidden" role="alert"></div>
+        </div>
 
-          <!-- Big KPI cards -->
-          <div id="kpi-grid" class="kpi-grid"></div>
+        <!-- Scrollable Results / Bottom Sheet Area -->
+        <div id="sheet-body" class="sheet-body">
+          <!-- Mobile drag/expand handle -->
+          <button id="sheet-handle" class="sheet-handle" aria-label="Expand or collapse route details">
+            <span class="handle-bar"></span>
+          </button>
 
-          <!-- Comparison table vs Fastest -->
-          <div id="comparison-table" class="comparison-table"></div>
-
-          <!-- Shared roads -->
-          <div id="shared-roads-box" class="shared-roads-box"></div>
-
-          <!-- Turn-by-turn maneuvers -->
-          <div class="maneuvers-header">
-            <button id="tab-out-steps" class="step-tab active">Outbound A → B</button>
-            <button id="tab-ret-steps" class="step-tab">Return B → A</button>
+          <!-- Empty state: Quick Piemonte examples -->
+          <div id="empty-state" class="empty-state">
+            <div class="section-label">Try a Piemonte round trip</div>
+            <div id="presets-list" class="preset-list"></div>
           </div>
-          <ol id="maneuvers-list" class="maneuvers-list"></ol>
-        </section>
 
-        <!-- Quick Piemonte Presets -->
-        <section class="panel">
-          <div class="panel-title">Quick Piemonte Examples</div>
-          <div id="presets-list" class="preset-chips"></div>
-        </section>
+          <!-- Loading skeleton -->
+          <div id="loading-state" class="loading-state hidden">
+            <div class="spinner"></div>
+            <span>Finding simplest A ↔ B corridor…</span>
+          </div>
 
-        <div id="error-banner" class="error-banner hidden"></div>
+          <!-- Route Results (Google Maps style list + details) -->
+          <div id="results-section" class="hidden">
+            <!-- Route cards list (Recommended, Alt #1, Fastest) -->
+            <div id="route-cards" class="route-cards" role="listbox" aria-label="Route options"></div>
+
+            <!-- Compact comparison vs fastest -->
+            <div class="details-block">
+              <div class="details-header">
+                <span class="section-label">Why this route is simpler</span>
+                <span id="compute-meta" class="meta-caption"></span>
+              </div>
+              <div id="metric-strip" class="metric-strip"></div>
+              <div id="shared-roads-box" class="shared-roads-box"></div>
+            </div>
+
+            <!-- Turn-by-turn steps -->
+            <div class="details-block">
+              <div class="maneuvers-header">
+                <button id="tab-out-steps" class="step-tab active">Outbound A → B</button>
+                <button id="tab-ret-steps" class="step-tab">Return B → A</button>
+              </div>
+              <ol id="maneuvers-list" class="maneuvers-list"></ol>
+            </div>
+
+            <!-- Compact presets footer -->
+            <div class="details-block">
+              <div class="section-label">More Piemonte examples</div>
+              <div id="presets-compact" class="preset-chips"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Desktop Panel Collapse Tab -->
+        <button id="collapse-btn" class="collapse-btn" title="Collapse side panel" aria-label="Collapse side panel">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+            <path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/>
+          </svg>
+        </button>
       </aside>
 
-      <!-- Map Canvas -->
-      <main id="map-container">
-        <div id="map"></div>
+      <!-- Bottom-left Map Controls: Layers Toggle + Compact Legend -->
+      <div class="map-bottom-left">
+        <button id="layers-btn" class="layers-card" title="Switch map style">
+          <span class="layers-preview"></span>
+          <span id="layers-label" class="layers-text">Clean</span>
+        </button>
 
-        <!-- Floating Legend & Layer Toggles -->
-        <div id="map-legend" class="map-overlay">
-          <div class="legend-title">Corridor Legend</div>
-          <div class="legend-item">
-            <span class="swatch swatch-shared"></span>
-            <span>Shared A ↔ B corridor</span>
-          </div>
-          <div class="legend-item">
-            <span class="swatch swatch-out"></span>
-            <span>Outbound-only (A → B)</span>
-          </div>
-          <div class="legend-item">
-            <span class="swatch swatch-ret"></span>
-            <span>Return-only (B → A)</span>
-          </div>
-          <label class="legend-toggle">
-            <input id="toggle-fastest" type="checkbox" checked />
-            <span class="swatch swatch-fast"></span>
-            <span>Show fastest baseline</span>
-          </label>
+        <div id="corridor-legend" class="legend-pill hidden">
+          <span class="leg-item"><i class="dot dot-shared"></i>Same both ways</span>
+          <span class="leg-item"><i class="dot dot-out"></i>A → B only</span>
+          <span class="leg-item"><i class="dot dot-ret"></i>B → A only</span>
+          <span class="leg-item"><i class="dot dot-fast"></i>Fastest</span>
         </div>
-      </main>
+      </div>
+
+      <!-- Bottom-right Map Controls: My Location + Zoom -->
+      <div class="map-bottom-right">
+        <button id="gps-fab" class="map-fab" title="Show your location" aria-label="Use my location">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+            <path d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3A8.994 8.994 0 0 0 13 3.06V1h-2v2.06A8.994 8.994 0 0 0 3.06 11H1v2h2.06A8.994 8.994 0 0 0 11 20.94V23h2v-2.06A8.994 8.994 0 0 0 20.94 13H23v-2h-2.06zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/>
+          </svg>
+        </button>
+
+        <div class="zoom-stack">
+          <button id="zoom-in" class="zoom-btn" title="Zoom in" aria-label="Zoom in">+</button>
+          <span class="zoom-sep"></span>
+          <button id="zoom-out" class="zoom-btn" title="Zoom out" aria-label="Zoom out">−</button>
+        </div>
+      </div>
     </div>
 
     <script src="app.js"></script>

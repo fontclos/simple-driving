@@ -694,7 +694,8 @@ $("layers-btn").addEventListener("click", () => {
 
 // Desktop panel collapse
 $("collapse-btn").addEventListener("click", () => {
-  $("panel").classList.toggle("collapsed");
+  const collapsed = $("panel").classList.toggle("collapsed");
+  document.body.classList.toggle("panel-collapsed", collapsed);
   setTimeout(() => {
     map.resize();
     if (state.response) fitActiveRoute();
@@ -868,7 +869,24 @@ $("mobile-collapse-btn").addEventListener("click", () => setMobileSheetSnap("pee
   }
 })();
 
+function syncSearchCardClearance() {
+  const searchEl = $("search-card");
+  if (!searchEl) return;
+  const bottom = Math.ceil(searchEl.getBoundingClientRect().bottom);
+  if (bottom > 0) {
+    document.documentElement.style.setProperty("--search-card-bottom", `${bottom}px`);
+  }
+}
+
+if (typeof ResizeObserver !== "undefined") {
+  const searchEl = $("search-card");
+  if (searchEl) {
+    new ResizeObserver(syncSearchCardClearance).observe(searchEl);
+  }
+}
+
 function syncMobileControlOffsets() {
+  syncSearchCardClearance();
   if (window.innerWidth > 768) {
     document.querySelector(".map-bottom-left").style.bottom = "";
     document.querySelector(".map-bottom-right").style.bottom = "";

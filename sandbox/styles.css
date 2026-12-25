@@ -1061,7 +1061,7 @@ input[type="range"] {
 .map-bottom-left {
   position: absolute;
   left: calc(var(--panel-w) + 16px);
-  bottom: 30px;
+  bottom: 36px;
   display: flex;
   align-items: flex-end;
   gap: 10px;
@@ -1568,12 +1568,6 @@ input[type="range"] {
     color: var(--ink-secondary);
   }
 
-  /* Top-right compass sits cleanly below the floating search card on mobile */
-  .map-top-right {
-    top: calc(max(8px, env(safe-area-inset-top)) + 190px);
-    right: 12px;
-  }
-
   /* Floating controls positioned clearly ABOVE compact attribution bar */
   .map-bottom-left {
     left: 12px !important;
@@ -1627,12 +1621,13 @@ input[type="range"] {
   }
 
   .maplibregl-ctrl-bottom-left {
-    bottom: 96px !important;
-    left: 10px !important;
+    bottom: 124px !important;
+    left: 60px !important;
+    transition: opacity 0.2s ease, bottom 0.25s ease;
   }
 
   body.has-route .maplibregl-ctrl-bottom-left {
-    bottom: 168px !important;
+    bottom: 196px !important;
   }
 
   body.sheet-raised .maplibregl-ctrl-bottom-left {
@@ -2072,4 +2067,22 @@ input[type="range"] {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1) !important;
 }
 
+@media (min-width: 769px) {
+  .maplibregl-ctrl-bottom-left {
+    left: calc(var(--panel-w) + 6px);
+    bottom: 0;
+    transition: left 0.24s cubic-bezier(0.2, 0, 0, 1);
+  }
 
+  body.panel-collapsed .maplibregl-ctrl-bottom-left {
+    left: 6px;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Top-right compass sits cleanly below the floating search card on mobile */
+  .map-top-right {
+    top: calc(var(--search-card-bottom, 196px) + 8px);
+    right: 12px;
+  }
+}

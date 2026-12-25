@@ -26,60 +26,22 @@ data class RoutePreferences(
     @SerialName("corridor_radius_m") val corridorRadiusM: Double = 80.0,
 )
 
-enum class CalmnessPreset(
-    val labelEn: String,
-    val labelIt: String,
-    val prefs: RoutePreferences,
-) {
-    CALM(
-        labelEn = "Calm",
-        labelIt = "Tranquillo",
-        prefs = RoutePreferences(
-            avoidHighways = 0.85,
-            avoidBackroads = 0.80,
-            avoidTurns = 0.75,
-            avoidLeftTurns = 0.85,
-            avoidRoundabouts = 0.65,
-            avoidNarrowAndHairpins = 0.85,
-            avoidUnpavedAndFerries = 0.85,
-            avoidZtl = true,
-            symmetryStrength = 0.90,
-            maxDetourPct = 38.0,
-        ),
-    ),
-    BALANCED(
-        labelEn = "Balanced",
-        labelIt = "Bilanciato",
-        prefs = RoutePreferences(
-            avoidHighways = 0.45,
-            avoidBackroads = 0.65,
-            avoidTurns = 0.55,
-            avoidLeftTurns = 0.60,
-            avoidRoundabouts = 0.40,
-            avoidNarrowAndHairpins = 0.75,
-            avoidUnpavedAndFerries = 0.85,
-            avoidZtl = true,
-            symmetryStrength = 0.80,
-            maxDetourPct = 22.0,
-        ),
-    ),
-    FAST_SYM(
-        labelEn = "Fast+Sym",
-        labelIt = "Veloce+Sim",
-        prefs = RoutePreferences(
-            avoidHighways = 0.10,
-            avoidBackroads = 0.60,
-            avoidTurns = 0.30,
-            avoidLeftTurns = 0.35,
-            avoidRoundabouts = 0.20,
-            avoidNarrowAndHairpins = 0.70,
-            avoidUnpavedAndFerries = 0.85,
-            avoidZtl = true,
-            symmetryStrength = 0.85,
-            maxDetourPct = 12.0,
-        ),
-    ),
-}
+/**
+ * Canonical always-Calm Simple Driving profile used across Phone, Android Auto, and off-route rerouting.
+ */
+val ALWAYS_CALM_PREFERENCES = RoutePreferences(
+    avoidHighways = 0.85,
+    avoidBackroads = 0.80,
+    avoidTurns = 0.75,
+    avoidLeftTurns = 0.85,
+    avoidRoundabouts = 0.65,
+    avoidNarrowAndHairpins = 0.85,
+    avoidUnpavedAndFerries = 0.85,
+    avoidZtl = true,
+    symmetryStrength = 0.90,
+    maxDetourPct = 38.0,
+    corridorRadiusM = 80.0,
+)
 
 @Serializable
 data class RoundTripRequest(

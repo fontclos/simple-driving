@@ -1,6 +1,7 @@
 package com.simpledriving.app.ui.planner
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -9,13 +10,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,19 +34,26 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Feedback
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.UTurnLeft
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -64,6 +73,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -79,10 +89,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.google.android.gms.location.LocationServices
 import com.simpledriving.app.BuildConfig
 import com.simpledriving.app.data.local.TripLegState
-import com.simpledriving.app.data.model.CalmnessPreset
 import com.simpledriving.app.data.model.RoundTripPair
 import com.simpledriving.app.nav.NavigationUiState
 import com.simpledriving.app.offline.OfflineCacheStatus
@@ -101,6 +112,14 @@ import com.simpledriving.app.ui.theme.ZtlAmberSoft
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/**
+ * Clean Google-Maps-style Phone Experience (always-Calm routing, zero demo clutter):
+ * - Explore Mode: sleek floating "Where to?" pill + Home/Work/ZTL chips over 90% full-bleed map
+ * - Search Sheet: focused destination picker with Home/Work/Recents + live autocomplete
+ * - Directions Preview: compact A/B top bar + bottom Simplest vs Fastest comparison + big "Start" CTA
+ * - Live Driving Mode: full-screen 3D Turn-by-Turn HUD
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PlannerScreen(
     state: MainUiState,
@@ -113,31 +132,58 @@ fun PlannerScreen(
     var recenterTrigger by remember { mutableIntStateOf(0) }
     var resetNorthTrigger by remember { mutableIntStateOf(0) }
     var mapBearing by remember { mutableDoubleStateOf(0.0) }
+    var showAccountMenu by remember { mutableStateOf(false) }
     var showFeedbackDialog by remember { mutableStateOf(false) }
-    var pendingNavLaunch by remember { mutableStateOf<String?>(null) } // "outbound" | "return"
+    var pendingAction by remember { mutableStateOf<String?>(null) } // "outbound" | "return" | "gps"
+
+    @SuppressLint("MissingPermission")
+    fun fetchCurrentGpsAndCenter() {
+        val fused = LocationServices.getFusedLocationProviderClient(context)
+        runCatching {
+            fused.lastLocation.addOnSuccessListener { loc ->
+                if (loc != null) {
+                    viewModel.updateUserGpsLocation(loc.latitude, loc.longitude)
+                    recenterTrigger++
+                }
+            }
+        }
+    }
+
+    // Grab initial last-known GPS automatically if permission already granted
+    LaunchedEffect(Unit) {
+        val hasFine = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasFine) fetchCurrentGpsAndCenter()
+    }
 
     val permLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
-        val hasFine = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+        val hasLoc = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        when (pendingNavLaunch) {
-            "outbound" -> viewModel.startOutboundNavigation(hasFine)
-            "return" -> viewModel.startSavedReturnNavigation(hasFine)
+        if (hasLoc) fetchCurrentGpsAndCenter()
+        when (pendingAction) {
+            "outbound" -> viewModel.startOutboundNavigation(hasLoc)
+            "return" -> viewModel.startSavedReturnNavigation(hasLoc)
         }
-        pendingNavLaunch = null
+        pendingAction = null
     }
 
-    fun launchWithLocationPermission(mode: String) {
+    fun requestLocationAndRun(action: String) {
         val hasFine = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.ACCESS_FINE_LOCATION,
         ) == PackageManager.PERMISSION_GRANTED
         if (hasFine) {
-            if (mode == "outbound") viewModel.startOutboundNavigation(true)
-            else viewModel.startSavedReturnNavigation(true)
+            when (action) {
+                "outbound" -> viewModel.startOutboundNavigation(true)
+                "return" -> viewModel.startSavedReturnNavigation(true)
+                "gps" -> fetchCurrentGpsAndCenter()
+            }
         } else {
-            pendingNavLaunch = mode
+            pendingAction = action
             val perms = buildList {
                 add(Manifest.permission.ACCESS_FINE_LOCATION)
                 add(Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -150,11 +196,12 @@ fun PlannerScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // 1. Full-bleed MapLibre Native Northern Italy Map (2D Planner OR 3D Follow Driving)
+        // 1. Full-bleed MapLibre Native Northern Italy Map
         SimpleDrivingMapView(
             modifier = Modifier.fillMaxSize(),
             origin = state.origin,
             destination = state.destination,
+            userGpsLocation = state.userGpsLocation,
             response = state.routeResponse,
             activePair = state.activePair,
             ztlZones = state.ztlZones,
@@ -172,6 +219,7 @@ fun PlannerScreen(
             },
         )
 
+        // Active Turn-by-Turn Driving HUD
         if (navState.isActive) {
             NavigationHudOverlay(
                 nav = navState,
@@ -186,16 +234,30 @@ fun PlannerScreen(
             return@Box
         }
 
-        // 2. Top Floating Directions Card + Update Banner + ZTL Alerts
+        // Full-Screen Google Maps Search Overlay when tapping the search pill or editing Home/Work
+        if (state.isSearchSheetOpen) {
+            SearchDestinationOverlay(
+                state = state,
+                isIt = isIt,
+                onClose = { viewModel.closeSearchSheet() },
+                onQueryChange = { viewModel.onQueryChanged(state.activeSearchField, it) },
+                onSelectSuggestion = { viewModel.selectSuggestion(it) },
+                onSelectSavedPlace = { viewModel.selectSavedPlace(it) },
+                onEditHomeOrWork = { kind -> viewModel.openSearchSheet("dest", editingSavedKind = kind) },
+            )
+            return@Box
+        }
+
+        // 2. Top Chrome: EITHER compact Directions A/B bar OR sleek Google Maps floating pill
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // In-app Update Available Banner (/api/app/latest)
+            // In-app Update Banner when newer build is live
             state.availableUpdate?.let { rel ->
                 Card(
                     colors = CardDefaults.cardColors(containerColor = GoogleBlueSoft),
@@ -209,18 +271,13 @@ fun PlannerScreen(
                     ) {
                         Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = GoogleBlue)
                         Spacer(Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isIt) "Aggiornamento v${rel.versionName} disponibile" else "Update v${rel.versionName} available",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = GoogleBlue,
-                            )
-                            val notes = if (isIt) rel.changelogIt else rel.changelogEn
-                            if (notes.isNotBlank()) {
-                                Text(notes, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
+                        Text(
+                            text = if (isIt) "Aggiornamento v${rel.versionName} disponibile" else "Update v${rel.versionName} available",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = GoogleBlue,
+                            modifier = Modifier.weight(1f),
+                        )
                         TextButton(
                             onClick = {
                                 val targetUrl = rel.playInternalUrl.ifBlank {
@@ -237,158 +294,222 @@ fun PlannerScreen(
                 }
             }
 
-            // Floating Google-Maps-Style Directions Search Card
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 5.dp),
-            ) {
-                Column(modifier = Modifier.padding(10.dp)) {
+            if (state.isDirectionsMode) {
+                // Compact Google Maps Directions Top Card (Back + A/B + Swap)
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = { viewModel.closeDirections() }) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { viewModel.openSearchSheet("origin") },
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.background,
+                            ) {
+                                Text(
+                                    text = state.origin?.label ?: if (isIt) "Scegli partenza" else "Choose start",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                )
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { viewModel.openSearchSheet("dest") },
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.background,
+                            ) {
+                                Text(
+                                    text = state.destination?.label ?: if (isIt) "Scegli destinazione" else "Choose destination",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                )
+                            }
+                        }
+                        IconButton(onClick = { viewModel.swapEndpoints() }) {
+                            Icon(Icons.Rounded.SwapVert, contentDescription = "Swap")
+                        }
+                    }
+                }
+            } else {
+                // Sleek Google Maps Floating Pill Search Bar
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .clickable { viewModel.openSearchSheet("dest") },
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 6.dp,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(26.dp)
+                                .size(30.dp)
                                 .clip(CircleShape)
                                 .background(GoogleBlue),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.Rounded.Navigation, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                            Icon(
+                                Icons.Rounded.Navigation,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp),
+                            )
                         }
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(12.dp))
                         Text(
-                            text = "Simple Driving",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            text = if (isIt) "Dove vuoi andare?" else "Search here",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(
-                            onClick = { viewModel.toggleLocale() },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        ) {
-                            Text(if (isIt) "IT" else "EN", fontWeight = FontWeight.Bold)
-                        }
-                        IconButton(onClick = { showFeedbackDialog = true }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Rounded.Feedback, contentDescription = "Feedback", modifier = Modifier.size(18.dp))
-                        }
-                        IconButton(onClick = { viewModel.logout() }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Sign out", modifier = Modifier.size(18.dp))
-                        }
-                    }
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedTextField(
-                                value = state.originQuery,
-                                onValueChange = { viewModel.onQueryChanged("origin", it) },
-                                placeholder = { Text(if (isIt) "Partenza (A) o tieni premuto mappa" else "Start (A) or long-press map") },
-                                singleLine = true,
-                                trailingIcon = {
-                                    if (state.originQuery.isNotEmpty()) {
-                                        IconButton(onClick = { viewModel.clearField("origin") }) {
-                                            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp),
-                            )
-                            OutlinedTextField(
-                                value = state.destQuery,
-                                onValueChange = { viewModel.onQueryChanged("dest", it) },
-                                placeholder = { Text(if (isIt) "Destinazione (B) nel Nord Italia" else "Destination (B) in Northern Italy") },
-                                singleLine = true,
-                                trailingIcon = {
-                                    if (state.destQuery.isNotEmpty()) {
-                                        IconButton(onClick = { viewModel.clearField("dest") }) {
-                                            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp),
-                            )
-                        }
-                        IconButton(onClick = { viewModel.swapEndpoints() }) {
-                            Icon(Icons.Rounded.SwapVert, contentDescription = "Swap A/B")
-                        }
-                    }
-
-                    Spacer(Modifier.height(6.dp))
-
-                    // Calmness presets + Time-Aware ZTL toggle
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CalmnessPreset.entries.forEach { preset ->
-                            FilterChip(
-                                selected = state.selectedPreset == preset,
-                                onClick = { viewModel.selectCalmnessPreset(preset) },
-                                label = { Text(if (isIt) preset.labelIt else preset.labelEn) },
-                            )
-                        }
-                        FilterChip(
-                            selected = state.avoidZtl,
-                            onClick = { viewModel.toggleAvoidZtl() },
-                            leadingIcon = { Icon(Icons.Rounded.Shield, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = { Text(if (isIt) "Evita ZTL" else "Avoid ZTL") },
-                        )
-                    }
-
-                    // Autocomplete suggestions dropdown
-                    if (state.searchSuggestions.isNotEmpty()) {
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                        LazyColumn(modifier = Modifier.height(170.dp)) {
-                            items(state.searchSuggestions) { item ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { viewModel.selectSuggestion(item) }
-                                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(Icons.Rounded.Place, contentDescription = null, tint = GoogleBlue, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Column {
-                                        Text(item.shortLabel.ifBlank { item.label }, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        if (item.subtitle.isNotBlank()) {
-                                            Text(item.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Error banner
-                    state.plannerError?.let { err ->
-                        Spacer(Modifier.height(6.dp))
+                        val initial = (state.user?.name?.firstOrNull() ?: state.user?.email?.firstOrNull() ?: 'S')
+                            .uppercaseChar()
+                            .toString()
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(AlertRedSoft)
-                                .padding(8.dp),
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(GoogleBlueSoft)
+                                .clickable { showAccountMenu = true },
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Text(err, color = AlertRed, style = MaterialTheme.typography.bodySmall)
+                            Text(initial, color = GoogleBlue, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
+                    }
+                }
+
+                // Slim Google-Maps Quick Chips: Home, Work, and ZTL map layer toggle (no demo presets!)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val home = state.homePlace
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 3.dp,
+                        modifier = Modifier.combinedClickable(
+                            onClick = {
+                                if (home != null) viewModel.selectSavedPlace(home)
+                                else viewModel.openSearchSheet("dest", editingSavedKind = "HOME")
+                            },
+                            onLongClick = { viewModel.openSearchSheet("dest", editingSavedKind = "HOME") },
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Home, contentDescription = null, tint = GoogleBlue, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (isIt) "Casa" else "Home",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+
+                    val work = state.workPlace
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 3.dp,
+                        modifier = Modifier.combinedClickable(
+                            onClick = {
+                                if (work != null) viewModel.selectSavedPlace(work)
+                                else viewModel.openSearchSheet("dest", editingSavedKind = "WORK")
+                            },
+                            onLongClick = { viewModel.openSearchSheet("dest", editingSavedKind = "WORK") },
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Work, contentDescription = null, tint = GoogleBlue, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (isIt) "Lavoro" else "Work",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (state.showZtlOverlay) AlertRedSoft else MaterialTheme.colorScheme.surface,
+                        shadowElevation = 3.dp,
+                        modifier = Modifier.clickable { viewModel.toggleZtlOverlay() },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Rounded.Shield,
+                                contentDescription = null,
+                                tint = if (state.showZtlOverlay) AlertRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "ZTL",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (state.showZtlOverlay) AlertRed else MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
                     }
                 }
             }
 
-            // Status / toast banner
+            // Error or Status Toast Pill
+            state.plannerError?.let { err ->
+                Surface(shape = RoundedCornerShape(12.dp), color = AlertRedSoft, shadowElevation = 2.dp) {
+                    Text(
+                        text = err,
+                        color = AlertRed,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                    )
+                }
+            }
+
             state.statusBanner?.let { msg ->
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = CalmGreenSoft,
-                    shadowElevation = 2.dp,
-                ) {
+                Surface(shape = RoundedCornerShape(12.dp), color = CalmGreenSoft, shadowElevation = 2.dp) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -406,7 +527,7 @@ fun PlannerScreen(
             }
         }
 
-        // 3. Auto-appearing Compass FAB (right side when rotated) + Re-center FAB
+        // 3. Right-side Floating Map Controls (Auto-Compass + My Location GPS FAB)
         Column(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
@@ -426,38 +547,40 @@ fun PlannerScreen(
                     )
                 }
             }
-            if (state.activePair != null) {
-                FloatingActionButton(
-                    onClick = { recenterTrigger++ },
-                    containerColor = Color.White,
-                    contentColor = GoogleBlue,
-                    modifier = Modifier.size(46.dp),
-                ) {
-                    Icon(Icons.Rounded.MyLocation, contentDescription = "Re-center route")
-                }
+            FloatingActionButton(
+                onClick = {
+                    if (state.activePair != null) recenterTrigger++
+                    else requestLocationAndRun("gps")
+                },
+                containerColor = Color.White,
+                contentColor = GoogleBlue,
+                modifier = Modifier.size(48.dp),
+                shape = CircleShape,
+            ) {
+                Icon(Icons.Rounded.MyLocation, contentDescription = "My Location")
             }
         }
 
-        // 4. Bottom Dock: Dropped Pin Action Card OR Saved Return Trip Card OR Route Comparison Sheet
+        // 4. Bottom Dock: Dropped Pin OR Saved Return Trip Card OR Route Preview Sheet
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(10.dp),
+                .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Dropped Pin Action Card (Google Maps long-press)
+            // Long-Press Dropped Pin Action Card
             state.droppedPin?.let { pin ->
                 Card(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Place, contentDescription = null, tint = AlertRed)
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(8.dp))
                             Text(
                                 text = pin.label,
                                 fontWeight = FontWeight.SemiBold,
@@ -471,30 +594,33 @@ fun PlannerScreen(
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = { viewModel.applyDroppedPin("origin") },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(if (isIt) "Imposta Partenza (A)" else "Set Start (A)")
-                            }
                             Button(
                                 onClick = { viewModel.applyDroppedPin("dest") },
                                 modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(999.dp),
                             ) {
-                                Text(if (isIt) "Imposta Dest. (B)" else "Set Dest (B)")
+                                Icon(Icons.Rounded.Directions, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (isIt) "Indicazioni" else "Directions")
+                            }
+                            OutlinedButton(
+                                onClick = { viewModel.applyDroppedPin("origin") },
+                                shape = RoundedCornerShape(999.dp),
+                            ) {
+                                Text(if (isIt) "Parti da qui" else "Start here")
                             }
                         }
                     }
                 }
             }
 
-            // Prominent Saved Return Trip Card (shown when a paired trip is parked & ready!)
+            // One-Tap "Start Return Trip" Banner when parked at B
             val saved = state.savedTrip
-            if (saved != null && saved.legState == TripLegState.READY_FOR_RETURN && state.routeResponse == null) {
+            if (saved != null && saved.legState == TripLegState.READY_FOR_RETURN && !state.isDirectionsMode && state.droppedPin == null) {
                 Card(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = GoogleBlue),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
                 ) {
                     Row(
                         modifier = Modifier
@@ -502,7 +628,7 @@ fun PlannerScreen(
                             .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Rounded.UTurnLeft, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
+                        Icon(Icons.Rounded.UTurnLeft, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -519,49 +645,49 @@ fun PlannerScreen(
                             )
                         }
                         Button(
-                            onClick = { launchWithLocationPermission("return") },
+                            onClick = { requestLocationAndRun("return") },
                             colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = GoogleBlue),
+                            shape = RoundedCornerShape(999.dp),
                         ) {
-                            Text(if (isIt) "Avvia Ritorno" else "Start Return", fontWeight = FontWeight.Bold)
+                            Text(if (isIt) "Avvia" else "Start", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
 
-            // Loading indicator
+            // Loading Spinner
             if (state.isPlanning) {
-                Card(shape = RoundedCornerShape(16.dp), elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)) {
+                Card(shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
+                            .padding(18.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.5.dp)
                         Spacer(Modifier.width(10.dp))
-                        Text(if (isIt) "Calcolo percorso semplice e ritorno..." else "Solving simplest round-trip...")
+                        Text(if (isIt) "Calcolo percorso semplice e ritorno…" else "Finding simplest round trip…")
                     }
                 }
             }
 
-            // Route Results Comparison Sheet
+            // Google-Maps-Style Bottom Route Comparison Sheet
             val resp = state.routeResponse
             if (resp != null && !state.isPlanning) {
                 Card(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(22.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
                 ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        // ZTL Warnings or Avoided Badges
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         resp.ztlWarnings.forEach { warn ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(AlertRedSoft)
-                                    .padding(8.dp),
+                                    .padding(9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(Icons.Rounded.Warning, contentDescription = null, tint = AlertRed, modifier = Modifier.size(18.dp))
@@ -603,7 +729,6 @@ fun PlannerScreen(
                             }
                         }
 
-                        // Horizontal selectable route pair cards
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -623,17 +748,16 @@ fun PlannerScreen(
                             }
                         }
 
-                        // Offline tile cache status + Primary Action CTA
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             val offText = when (state.offlineStatus.state) {
                                 OfflineCacheStatus.State.DOWNLOADING ->
-                                    if (isIt) "Cache offline ${state.offlineStatus.progressPct}%…" else "Caching tiles ${state.offlineStatus.progressPct}%…"
+                                    if (isIt) "Cache offline ${state.offlineStatus.progressPct}%…" else "Caching ${state.offlineStatus.progressPct}%…"
                                 OfflineCacheStatus.State.READY ->
-                                    if (isIt) "Mappa gallerie pronta ✓" else "Tunnel map cached ✓"
+                                    if (isIt) "Gallerie offline ✓" else "Offline map ✓"
                                 else -> {
                                     val cams = (state.activePair?.outbound?.speedCameras?.size ?: 0) +
                                         (state.activePair?.returnLeg?.speedCameras?.size ?: 0)
@@ -647,49 +771,86 @@ fun PlannerScreen(
                                 modifier = Modifier.weight(1f),
                             )
                             Button(
-                                onClick = { launchWithLocationPermission("outbound") },
+                                onClick = { requestLocationAndRun("outbound") },
                                 shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier.height(46.dp),
                             ) {
                                 Icon(Icons.Rounded.Navigation, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(if (isIt) "Avvia Navigazione" else "Start Navigation")
-                            }
-                        }
-                    }
-                }
-            } else if (!state.isPlanning && state.presets.isNotEmpty() && state.droppedPin == null) {
-                // Sleek Northern Italy quick-pick presets strip when empty
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(
-                            text = if (isIt) "PROVA UN PERCORSO NEL NORD ITALIA" else "TRY A NORTHERN ITALY ROUND TRIP",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            state.presets.forEach { preset ->
-                                OutlinedButton(
-                                    onClick = { viewModel.selectPresetRoute(preset) },
-                                    shape = RoundedCornerShape(999.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                ) {
-                                    Text(preset.name, style = MaterialTheme.typography.labelMedium)
-                                }
+                                Text(if (isIt) "Avvia" else "Start", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    // Compact Account & Settings Modal (accessed from top-right avatar)
+    if (showAccountMenu) {
+        AlertDialog(
+            onDismissRequest = { showAccountMenu = false },
+            title = {
+                Column {
+                    Text(state.user?.name?.ifBlank { "Simple Driving" } ?: "Simple Driving", fontWeight = FontWeight.Bold)
+                    state.user?.email?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                viewModel.toggleLocale()
+                                showAccountMenu = false
+                            }
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Language, contentDescription = null, tint = GoogleBlue)
+                        Spacer(Modifier.width(12.dp))
+                        Text(if (isIt) "Lingua: Italiano (cambia in English)" else "Language: English (switch to Italiano)")
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showAccountMenu = false
+                                showFeedbackDialog = true
+                            }
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Feedback, contentDescription = null, tint = GoogleBlue)
+                        Spacer(Modifier.width(12.dp))
+                        Text(if (isIt) "Segnala un problema percorso / ZTL" else "Report route / ZTL issue")
+                    }
+                    HorizontalDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showAccountMenu = false
+                                viewModel.logout()
+                            }
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, tint = AlertRed)
+                        Spacer(Modifier.width(12.dp))
+                        Text(if (isIt) "Esci" else "Sign out", color = AlertRed, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAccountMenu = false }) {
+                    Text(if (isIt) "Chiudi" else "Close")
+                }
+            },
+        )
     }
 
     if (showFeedbackDialog) {
@@ -705,6 +866,163 @@ fun PlannerScreen(
 }
 
 @Composable
+private fun SearchDestinationOverlay(
+    state: MainUiState,
+    isIt: Boolean,
+    onClose: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onSelectSuggestion: (com.simpledriving.app.data.model.GeocodeResult) -> Unit,
+    onSelectSavedPlace: (com.simpledriving.app.data.local.SavedPlaceEntity) -> Unit,
+    onEditHomeOrWork: (String) -> Unit,
+) {
+    val query = if (state.activeSearchField == "origin") state.originQuery else state.destQuery
+    val placeholder = when {
+        state.editingSavedPlaceKind == "HOME" -> if (isIt) "Cerca indirizzo di Casa…" else "Search your Home address…"
+        state.editingSavedPlaceKind == "WORK" -> if (isIt) "Cerca indirizzo di Lavoro…" else "Search your Work address…"
+        state.activeSearchField == "origin" -> if (isIt) "Cerca partenza (A)…" else "Search starting point (A)…"
+        else -> if (isIt) "Dove vuoi andare?" else "Where to?"
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                placeholder = { Text(placeholder) },
+                leadingIcon = {
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear")
+                        }
+                    } else {
+                        Icon(Icons.Rounded.Search, contentDescription = null)
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(999.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            if (state.searchSuggestions.isNotEmpty()) {
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    items(state.searchSuggestions) { item ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelectSuggestion(item) }
+                                .padding(vertical = 12.dp, horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Place, contentDescription = null, tint = GoogleBlue)
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(item.shortLabel.ifBlank { item.label }, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (item.subtitle.isNotBlank()) {
+                                    Text(item.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                }
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            } else if (state.editingSavedPlaceKind == null) {
+                // Google Maps style Home / Work + Recent Destinations list
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val h = state.homePlace
+                                    if (h != null) onSelectSavedPlace(h) else onEditHomeOrWork("HOME")
+                                }
+                                .padding(vertical = 12.dp, horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Home, contentDescription = null, tint = GoogleBlue)
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(if (isIt) "Casa" else "Home", fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = state.homePlace?.shortLabel ?: if (isIt) "Tocca per impostare" else "Tap to set address",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val w = state.workPlace
+                                    if (w != null) onSelectSavedPlace(w) else onEditHomeOrWork("WORK")
+                                }
+                                .padding(vertical = 12.dp, horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Work, contentDescription = null, tint = GoogleBlue)
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(if (isIt) "Lavoro" else "Work", fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = state.workPlace?.shortLabel ?: if (isIt) "Tocca per impostare" else "Tap to set address",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+                    if (state.recentPlaces.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = if (isIt) "RECENTI" else "RECENT",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 14.dp, bottom = 6.dp, start = 6.dp),
+                            )
+                        }
+                        items(state.recentPlaces) { place ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelectSavedPlace(place) }
+                                    .padding(vertical = 12.dp, horizontal = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Rounded.History, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.width(12.dp))
+                                Text(place.shortLabel.ifBlank { place.label }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun RoutePairCard(
     pair: RoundTripPair,
     isSelected: Boolean,
@@ -716,22 +1034,26 @@ private fun RoutePairCard(
     val bgColor = if (isSelected) GoogleBlueSoft.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surface
     Card(
         modifier = Modifier
-            .width(220.dp)
+            .width(216.dp)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = bgColor),
         border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
     ) {
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text(
-                    text = formatMinutes(pair.effectiveTotalDurationS()),
+                    text = formatMinutes(pair.effectiveOutboundDurationS()),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = if (isRecommended) CalmGreen else MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "${(pair.totalDistanceM / 1000.0).roundToInt()} km",
+                    text = "${(pair.outbound.metrics.distanceM / 1000.0).roundToInt()} km",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -15,6 +15,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.simpledriving.app.data.DEFAULT_MAP_STYLE_URL
+import com.simpledriving.app.data.model.LatLon
 import com.simpledriving.app.data.model.RoundTripPair
 import com.simpledriving.app.data.model.RoundTripResponse
 import com.simpledriving.app.data.model.ZtlZoneItem
@@ -61,7 +62,7 @@ private const val EMPTY_FC = """{"type":"FeatureCollection","features":[]}"""
 
 /**
  * Native MapLibre Android vector map wrapped in Compose with:
- * - Northern Italy default viewport
+ * - Northern Italy default viewport + automatic centering on live GPS fix
  * - Auto Day/Night vector theme (Liberty day / Dark night & tunnels)
  * - 3D tilted speed-adaptive follow camera during Turn-by-Turn navigation
  * - Active ZTL polygon overlay + color-coded A<->B symmetric route layers
@@ -71,6 +72,7 @@ fun SimpleDrivingMapView(
     modifier: Modifier = Modifier,
     origin: EndpointSelection?,
     destination: EndpointSelection?,
+    userGpsLocation: LatLon?,
     response: RoundTripResponse?,
     activePair: RoundTripPair?,
     ztlZones: List<ZtlZoneItem>,
@@ -92,6 +94,7 @@ fun SimpleDrivingMapView(
     var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
     var styleReady by remember { mutableStateOf(false) }
     var loadedStyleUrl by remember { mutableStateOf(DEFAULT_MAP_STYLE_URL) }
+    var hasAutoCenteredOnGps by remember { mutableStateOf(false) }
 
     val desiredStyleUrl = if (navState.isActive && navState.isNightMode) {
         NIGHT_MAP_STYLE_URL
@@ -181,11 +184,25 @@ fun SimpleDrivingMapView(
         }
     }
 
+    // Center gently on user's live GPS once on initial launch in Explore mode
+    LaunchedEffect(styleReady, userGpsLocation, activePair, navState.isActive) {
+        if (!styleReady || hasAutoCenteredOnGps || navState.isActive || activePair != null) return@LaunchedEffect
+        val gps = userGpsLocation ?: return@LaunchedEffect
+        val map = mapRef ?: return@LaunchedEffect
+        hasAutoCenteredOnGps = true
+        val cam = CameraPosition.Builder()
+            .target(LatLng(gps.lat, gps.lon))
+            .zoom(13.5)
+            .build()
+        map.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 500)
+    }
+
     // Update GeoJSON sources for Planning mode OR Active Turn-by-Turn Navigation mode
     LaunchedEffect(
         styleReady,
         origin,
         destination,
+        userGpsLocation,
         response,
         activePair,
         ztlZones,
@@ -217,7 +234,9 @@ fun SimpleDrivingMapView(
             )
         } else {
             style.getSourceAs<GeoJsonSource>(SRC_NAV_ACTIVE)?.setGeoJson(EMPTY_FC)
-            style.getSourceAs<GeoJsonSource>(SRC_NAV_PUCK)?.setGeoJson(EMPTY_FC)
+            style.getSourceAs<GeoJsonSource>(SRC_NAV_PUCK)?.setGeoJson(
+                userGpsLocation?.let { buildSinglePointJson(it.lat, it.lon) } ?: EMPTY_FC
+            )
 
             val fastJson = response?.fastestBaseline?.let {
                 buildLineFeatureCollection(it.outbound.geometry.coordinates)
@@ -279,9 +298,16 @@ fun SimpleDrivingMapView(
                     .zoom(16.2)
                     .build()
                 map.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 350)
-            } else {
-                val pair = activePair ?: return@LaunchedEffect
-                fitRouteBounds(map, pair)
+            } else if (activePair != null) {
+                fitRouteBounds(map, activePair)
+            } else if (userGpsLocation != null) {
+                val cam = CameraPosition.Builder()
+                    .target(LatLng(userGpsLocation.lat, userGpsLocation.lon))
+                    .bearing(0.0)
+                    .tilt(0.0)
+                    .zoom(15.0)
+                    .build()
+                map.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 420)
             }
         }
     }

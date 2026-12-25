@@ -1,10 +1,13 @@
 package com.simpledriving.app.car
 
 import android.annotation.SuppressLint
+import android.text.SpannableString
+import android.text.Spanned
 import androidx.car.app.CarContext
 import androidx.car.app.CarToast
 import androidx.car.app.Screen
 import androidx.car.app.model.Action
+import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.CarText
 import androidx.car.app.model.DurationSpan
 import androidx.car.app.model.ItemList
@@ -15,8 +18,9 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.google.android.gms.location.LocationServices
 import com.simpledriving.app.AppContainer
+import com.simpledriving.app.R
 import com.simpledriving.app.data.local.TripLegState
-import com.simpledriving.app.data.model.CalmnessPreset
+import com.simpledriving.app.data.model.ALWAYS_CALM_PREFERENCES
 import com.simpledriving.app.data.model.LatLon
 import com.simpledriving.app.data.model.RoundTripPair
 import com.simpledriving.app.data.model.RoundTripResponse
@@ -25,14 +29,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import android.text.SpannableString
-import android.text.Spanned
 import kotlin.math.roundToInt
 
 /**
- * Distraction-compliant Android Auto Route Preview Screen:
- * Compares Simplest Symmetric vs. Fastest route cards with ETA, symmetry %, and ZTL badge,
- * then starts live Turn-by-Turn navigation and caches the A<->B corridor offline.
+ * Google-Maps-style Android Auto Route Preview Screen (always Calm routing):
+ * - Compares Simplest Symmetric (Google Blue) vs. Fastest baseline (gray) directly on the head-unit map
+ * - Floating MapActionStrip (Pan, Zoom In, Zoom Out, Fit Route)
+ * - Clean "Start" / "Avvia" primary CTA that caches the A<->B corridor offline for instant return
  */
 class CarRoutePreviewScreen(
     carContext: CarContext,
@@ -73,6 +76,7 @@ class CarRoutePreviewScreen(
                 .addOnSuccessListener { loc ->
                     if (loc != null) {
                         origin = LatLon(loc.latitude, loc.longitude)
+                        surfaceRenderer.setUserLocation(origin)
                     }
                     fetchRoutes()
                 }
@@ -90,14 +94,14 @@ class CarRoutePreviewScreen(
                 container.repository.planRoundTrip(
                     origin = origin,
                     destination = destination,
-                    preferences = CalmnessPreset.CALM.prefs,
+                    preferences = ALWAYS_CALM_PREFERENCES,
                     locale = locale,
                 )
             }.onSuccess { resp ->
                 response = resp
                 pairs = resp.allDisplayPairs().take(3)
                 selectedIndex = 0
-                surfaceRenderer.setPreviewPair(pairs.firstOrNull())
+                surfaceRenderer.setPreviewRoutes(resp, pairs.firstOrNull())
                 if (resp.ztlWarnings.isNotEmpty()) {
                     CarToast.makeText(carContext, resp.ztlWarnings.first().message, CarToast.LENGTH_LONG).show()
                 }
@@ -116,20 +120,47 @@ class CarRoutePreviewScreen(
             .setHeaderAction(Action.BACK)
             .setLoading(isLoading)
 
+        if (carContext.carAppApiLevel >= 4) {
+            val mapStrip = ActionStrip.Builder()
+                .addAction(Action.PAN)
+                .addAction(
+                    Action.Builder()
+                        .setIcon(CarNavigationMapper.carIcon(carContext, R.drawable.ic_car_zoom_in))
+                        .setOnClickListener { surfaceRenderer.zoomIn() }
+                        .build()
+                )
+                .addAction(
+                    Action.Builder()
+                        .setIcon(CarNavigationMapper.carIcon(carContext, R.drawable.ic_car_zoom_out))
+                        .setOnClickListener { surfaceRenderer.zoomOut() }
+                        .build()
+                )
+                .addAction(
+                    Action.Builder()
+                        .setIcon(CarNavigationMapper.carIcon(carContext, R.drawable.ic_car_recenter))
+                        .setOnClickListener { surfaceRenderer.recenter() }
+                        .build()
+                )
+                .build()
+            builder.setMapActionStrip(mapStrip)
+            builder.setPanModeListener { /* Pan gestures handled via SurfaceCallback.onScroll/onScale */ }
+        }
+
         if (!isLoading) {
             val listBuilder = ItemList.Builder()
                 .setNoItemsMessage(errorMsg ?: if (isIt) "Nessun percorso trovato" else "No route found")
 
-            pairs.forEachIndexed { idx, pair ->
+            pairs.forEach { pair ->
                 val isRec = pair.id == response?.recommended?.id
                 val oneWaySec = pair.effectiveOutboundDurationS().roundToInt().coerceAtLeast(60).toLong()
+                val symPct = pair.symmetry.symmetryScore.roundToInt()
                 val titleSpan = SpannableString(
                     if (isRec) {
-                        if (isIt) "  · Più semplice (${pair.symmetry.symmetryScore.roundToInt()}% uguale)"
-                        else "  · Simplest (${pair.symmetry.symmetryScore.roundToInt()}% same road)"
+                        if (isIt) "  · Più semplice ($symPct% uguale)"
+                        else "  · Simplest ($symPct% same)"
                     } else {
-                        if (isIt) "  · Più veloce (${pair.symmetry.symmetryScore.roundToInt()}% uguale)"
-                        else "  · Fastest (${pair.symmetry.symmetryScore.roundToInt()}% same road)"
+                        if (isIt) "  · Più veloce ($symPct% uguale)"
+                        else "  · Fastest ($symPct% same)"
                     }
                 ).apply {
                     setSpan(DurationSpan.create(oneWaySec), 0, 1, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
@@ -154,7 +185,7 @@ class CarRoutePreviewScreen(
                 listBuilder.setSelectedIndex(selectedIndex.coerceIn(0, pairs.lastIndex))
                 listBuilder.setOnSelectedListener { idx ->
                     selectedIndex = idx
-                    surfaceRenderer.setPreviewPair(pairs.getOrNull(idx))
+                    surfaceRenderer.setPreviewRoutes(response, pairs.getOrNull(idx))
                     invalidate()
                 }
             }
@@ -162,7 +193,7 @@ class CarRoutePreviewScreen(
             builder.setItemList(listBuilder.build())
             builder.setNavigateAction(
                 Action.Builder()
-                    .setTitle(if (isIt) "Avvia" else "Navigate")
+                    .setTitle(if (isIt) "Avvia" else "Start")
                     .setOnClickListener { startSelectedNavigation() }
                     .build()
             )
@@ -191,7 +222,7 @@ class CarRoutePreviewScreen(
                 originLabel = originLabel,
                 destLabel = destLabel,
                 destination = destination,
-                preferences = CalmnessPreset.CALM.prefs,
+                preferences = ALWAYS_CALM_PREFERENCES,
                 isReturnLeg = false,
                 locale = locale,
                 ztlWarnings = resp.ztlWarnings,

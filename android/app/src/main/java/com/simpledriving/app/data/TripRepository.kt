@@ -75,10 +75,23 @@ class TripRepository(
         tokenStore.clear()
     }
 
-    suspend fun fetchPresets(): List<RoutePreset> = api.getPresets()
-
     suspend fun fetchZtlZones(locale: String): List<ZtlZoneItem> =
         api.getZtlZones(locale = locale).zones
+
+    suspend fun saveHomeOrWork(kind: String, label: String, lat: Double, lon: Double) {
+        val cleanKind = if (kind.uppercase() == "WORK") "WORK" else "HOME"
+        database.savedPlaceDao().upsert(
+            SavedPlaceEntity(
+                id = cleanKind.lowercase(),
+                kind = cleanKind,
+                label = label,
+                shortLabel = label,
+                lat = lat,
+                lon = lon,
+                updatedAtMs = System.currentTimeMillis(),
+            )
+        )
+    }
 
     suspend fun geocode(query: String, biasLat: Double? = null, biasLon: Double? = null): List<GeocodeResult> =
         api.geocode(query = query, lat = biasLat, lon = biasLon)
@@ -89,7 +102,7 @@ class TripRepository(
     suspend fun planRoundTrip(
         origin: LatLon,
         destination: LatLon,
-        preferences: RoutePreferences,
+        preferences: RoutePreferences = com.simpledriving.app.data.model.ALWAYS_CALM_PREFERENCES,
         locale: String,
         departureTimeIso: String? = null,
         returnTimeIso: String? = null,

@@ -14,6 +14,7 @@ import androidx.car.app.navigation.model.RoutingInfo
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.simpledriving.app.AppContainer
+import com.simpledriving.app.R
 import com.simpledriving.app.nav.NavigationUiState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,10 +24,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * Active Android Auto Turn-by-Turn Screen:
- * - Renders Google-Maps-green NavigationTemplate turn card + "Then" preview + live ETA
- * - Streams live Trip updates to NavigationManager for car instrument clusters & HUDs
- * - Surfaces autovelox alerts via CarToast and provides Mute / Re-center / End controls
+ * Google-Maps-style Android Auto Active Turn-by-Turn Screen:
+ * - Iconic Google Maps emerald turn banner (#0F6D45 / #0B5334) with crisp directional vector CarIcons
+ * - "Then" next-maneuver preview + traffic-colored ETA TravelEstimate
+ * - Floating MapActionStrip: Pan, Zoom In, Zoom Out, Re-center
+ * - Clean icon-only ActionStrip: Voice Mute/Unmute, Route Overview / Follow toggle, End Trip
+ * - Streams directional vector maneuvers live to instrument clusters & HUDs via NavigationManager
  */
 class CarNavigationScreen(
     carContext: CarContext,
@@ -43,6 +46,8 @@ class CarNavigationScreen(
 
     init {
         lifecycle.addObserver(this)
+        surfaceRenderer.setOnOverviewChangedListener { invalidate() }
+
         navManager.setNavigationManagerCallback(object : NavigationManagerCallback {
             override fun onStopNavigation() {
                 endTripAndReturnHome()
@@ -72,7 +77,7 @@ class CarNavigationScreen(
                     clusterActive = true
                 }
                 runCatching {
-                    navManager.updateTrip(CarNavigationMapper.toClusterTrip(state))
+                    navManager.updateTrip(CarNavigationMapper.toClusterTrip(state, carContext))
                 }
 
                 // Surface concise autovelox alert toast on head unit once per camera
@@ -92,6 +97,7 @@ class CarNavigationScreen(
     }
 
     override fun onDestroy(owner: LifecycleOwner) {
+        surfaceRenderer.setOnOverviewChangedListener(null)
         collectJob?.cancel()
         if (clusterActive) {
             runCatching { navManager.navigationEnded() }
@@ -101,8 +107,6 @@ class CarNavigationScreen(
     }
 
     override fun onGetTemplate(): Template {
-        val isIt = navState.locale == "it"
-
         val routingBuilder = RoutingInfo.Builder()
             .setLoading(navState.isRerouting)
 
@@ -111,23 +115,34 @@ class CarNavigationScreen(
                 item = navState.nextManeuver,
                 arrived = navState.hasArrived,
                 fallbackRoad = navState.destLabel,
+                context = carContext,
             )
             val distToNext = CarNavigationMapper.toCarDistance(navState.distanceToNextM)
             routingBuilder.setCurrentStep(currentStep, distToNext)
 
             navState.followingManeuver?.let { next ->
                 routingBuilder.setNextStep(
-                    CarNavigationMapper.toCarStep(next, arrived = false, fallbackRoad = navState.destLabel)
+                    CarNavigationMapper.toCarStep(
+                        item = next,
+                        arrived = false,
+                        fallbackRoad = navState.destLabel,
+                        context = carContext,
+                    )
                 )
             }
         }
 
+        val inOverview = surfaceRenderer.isOverviewMode()
+
+        // Google Maps Auto ActionStrip: Voice Mute, Route Overview / Follow, End Trip
         val actionStrip = ActionStrip.Builder()
             .addAction(
                 Action.Builder()
-                    .setTitle(
-                        if (navState.isMuted) (if (isIt) "Audio off" else "Muted")
-                        else (if (isIt) "Voce" else "Voice")
+                    .setIcon(
+                        CarNavigationMapper.carIcon(
+                            carContext,
+                            if (navState.isMuted) R.drawable.ic_car_volume_off else R.drawable.ic_car_volume_on,
+                        )
                     )
                     .setOnClickListener {
                         container.navigationController.toggleMute()
@@ -137,23 +152,29 @@ class CarNavigationScreen(
             )
             .addAction(
                 Action.Builder()
-                    .setTitle(if (isIt) "Centra" else "Center")
+                    .setIcon(
+                        CarNavigationMapper.carIcon(
+                            carContext,
+                            if (inOverview) R.drawable.ic_car_recenter else R.drawable.ic_car_overview,
+                        )
+                    )
                     .setOnClickListener {
-                        container.navigationController.setFollowCamera(true)
-                        surfaceRenderer.recenter()
+                        val nowOverview = surfaceRenderer.toggleOverviewMode()
+                        container.navigationController.setFollowCamera(!nowOverview)
+                        invalidate()
                     }
                     .build()
             )
             .addAction(
                 Action.Builder()
-                    .setTitle(if (isIt) "Esci" else "End")
+                    .setIcon(CarNavigationMapper.carIcon(carContext, R.drawable.ic_car_close))
                     .setOnClickListener { endTripAndReturnHome() }
                     .build()
             )
             .build()
 
-        return NavigationTemplate.Builder()
-            .setBackgroundColor(CarColor.createCustom(0xFF137333.toInt(), 0xFF0D5224.toInt()))
+        val builder = NavigationTemplate.Builder()
+            .setBackgroundColor(CarColor.createCustom(0xFF0F6D45.toInt(), 0xFF0B5334.toInt()))
             .setNavigationInfo(routingBuilder.build())
             .setDestinationTravelEstimate(
                 CarNavigationMapper.toTravelEstimate(
@@ -162,11 +183,51 @@ class CarNavigationScreen(
                 )
             )
             .setActionStrip(actionStrip)
-            .build()
+
+        // Google Maps Auto floating MapActionStrip: Pan, Zoom In, Zoom Out, Re-center
+        if (carContext.carAppApiLevel >= 2) {
+            val mapStrip = ActionStrip.Builder()
+                .addAction(Action.PAN)
+                .addAction(
+                    Action.Builder()
+                        .setIcon(CarNavigationMapper.carIcon(carContext, R.drawable.ic_car_zoom_in))
+                        .setOnClickListener { surfaceRenderer.zoomIn() }
+                        .build()
+                )
+                .addAction(
+                    Action.Builder()
+                        .setIcon(CarNavigationMapper.carIcon(carContext, R.drawable.ic_car_zoom_out))
+                        .setOnClickListener { surfaceRenderer.zoomOut() }
+                        .build()
+                )
+                .addAction(
+                    Action.Builder()
+                        .setIcon(CarNavigationMapper.carIcon(carContext, R.drawable.ic_car_recenter))
+                        .setOnClickListener {
+                            container.navigationController.setFollowCamera(true)
+                            surfaceRenderer.recenter()
+                            invalidate()
+                        }
+                        .build()
+                )
+                .build()
+            builder.setMapActionStrip(mapStrip)
+            builder.setPanModeListener { isInPanMode ->
+                if (isInPanMode) {
+                    container.navigationController.setFollowCamera(false)
+                } else {
+                    container.navigationController.setFollowCamera(true)
+                    surfaceRenderer.recenter()
+                }
+            }
+        }
+
+        return builder.build()
     }
 
     private fun endTripAndReturnHome() {
         val wasOutbound = !navState.isReturnLeg
+        surfaceRenderer.setOverviewMode(false)
         container.navigationController.stopNavigation()
         if (wasOutbound) {
             scope.launch {

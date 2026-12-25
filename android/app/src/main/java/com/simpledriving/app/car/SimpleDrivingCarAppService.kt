@@ -57,6 +57,15 @@ class SimpleDrivingCarSession(
             }
         }
 
+        // Load active Northern Italy ZTL polygons onto the car head-unit map
+        if (app.container.repository.isSignedIn()) {
+            sessionScope.launch {
+                val locale = app.container.repository.preferredLocale()
+                runCatching { app.container.repository.fetchZtlZones(locale) }
+                    .onSuccess { zones -> surfaceRenderer.setZtlZones(zones) }
+            }
+        }
+
         return if (app.container.navigationController.state.value.isActive) {
             CarNavigationScreen(carContext, app.container, surfaceRenderer)
         } else {

@@ -7,19 +7,20 @@ import com.simpledriving.app.data.TripRepository
 import com.simpledriving.app.data.local.ActiveTripEntity
 import com.simpledriving.app.data.local.SavedPlaceEntity
 import com.simpledriving.app.data.local.TripLegState
+import com.simpledriving.app.data.model.ALWAYS_CALM_PREFERENCES
 import com.simpledriving.app.data.model.AuthUserInfo
-import com.simpledriving.app.data.model.CalmnessPreset
 import com.simpledriving.app.data.model.GeocodeResult
 import com.simpledriving.app.data.model.LatLon
 import com.simpledriving.app.data.model.LatestReleaseResponse
 import com.simpledriving.app.data.model.RoundTripPair
 import com.simpledriving.app.data.model.RoundTripResponse
-import com.simpledriving.app.data.model.RoutePreset
 import com.simpledriving.app.data.model.ZtlZoneItem
+import com.simpledriving.app.nav.NavigationController
 import com.simpledriving.app.offline.OfflineCacheStatus
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -44,16 +45,16 @@ data class MainUiState(
     val serverGoogleClientId: String? = null,
     val locale: String = "it",
 
+    val userGpsLocation: LatLon? = null,
     val origin: EndpointSelection? = null,
     val destination: EndpointSelection? = null,
     val originQuery: String = "",
     val destQuery: String = "",
-    val activeSearchField: String? = null, // "origin" | "dest" | null
+    val isSearchSheetOpen: Boolean = false,
+    val activeSearchField: String = "dest", // "origin" | "dest"
+    val editingSavedPlaceKind: String? = null, // "HOME" | "WORK" | null
     val searchSuggestions: List<GeocodeResult> = emptyList(),
 
-    val selectedPreset: CalmnessPreset = CalmnessPreset.CALM,
-    val avoidZtl: Boolean = true,
-    val presets: List<RoutePreset> = emptyList(),
     val ztlZones: List<ZtlZoneItem> = emptyList(),
     val showZtlOverlay: Boolean = true,
 
@@ -74,12 +75,24 @@ data class MainUiState(
             val resp = routeResponse ?: return null
             return resp.allDisplayPairs().firstOrNull { it.id == activePairId } ?: resp.recommended
         }
+
+    val homePlace: SavedPlaceEntity?
+        get() = savedPlaces.firstOrNull { it.kind == "HOME" }
+
+    val workPlace: SavedPlaceEntity?
+        get() = savedPlaces.firstOrNull { it.kind == "WORK" }
+
+    val recentPlaces: List<SavedPlaceEntity>
+        get() = savedPlaces.filter { it.kind == "RECENT" }
+
+    val isDirectionsMode: Boolean
+        get() = isPlanning || routeResponse != null || (origin != null && destination != null)
 }
 
 class MainViewModel(
     private val repository: TripRepository,
-    val navigationController: com.simpledriving.app.nav.NavigationController,
-    sessionExpiredFlow: kotlinx.coroutines.flow.SharedFlow<Unit>,
+    val navigationController: NavigationController,
+    sessionExpiredFlow: SharedFlow<Unit>,
 ) : ViewModel() {
 
     val navigationState = navigationController.state
@@ -139,11 +152,6 @@ class MainViewModel(
     private fun bootstrapAuthenticatedData() {
         val locale = _uiState.value.locale
         viewModelScope.launch {
-            runCatching { repository.fetchPresets() }.onSuccess { presets ->
-                _uiState.update { it.copy(presets = presets) }
-            }
-        }
-        viewModelScope.launch {
             runCatching { repository.fetchZtlZones(locale) }.onSuccess { zones ->
                 _uiState.update { it.copy(ztlZones = zones) }
             }
@@ -154,27 +162,23 @@ class MainViewModel(
         }
     }
 
+    fun updateUserGpsLocation(lat: Double, lon: Double) {
+        _uiState.update { it.copy(userGpsLocation = LatLon(lat, lon)) }
+    }
+
     fun loginWithPassword(email: String, password: String) {
         viewModelScope.launch {
             _uiState.update { it.copy(authLoading = true, authError = null) }
             runCatching { repository.loginWithPassword(email, password) }
                 .onSuccess { resp ->
                     _uiState.update {
-                        it.copy(
-                            isSignedIn = true,
-                            user = resp.user,
-                            authLoading = false,
-                            authError = null,
-                        )
+                        it.copy(isSignedIn = true, user = resp.user, authLoading = false, authError = null)
                     }
                     bootstrapAuthenticatedData()
                 }
                 .onFailure { err ->
                     _uiState.update {
-                        it.copy(
-                            authLoading = false,
-                            authError = err.message ?: "Login failed",
-                        )
+                        it.copy(authLoading = false, authError = err.message ?: "Login failed")
                     }
                 }
         }
@@ -186,21 +190,13 @@ class MainViewModel(
             runCatching { repository.loginWithGoogleIdToken(idToken) }
                 .onSuccess { resp ->
                     _uiState.update {
-                        it.copy(
-                            isSignedIn = true,
-                            user = resp.user,
-                            authLoading = false,
-                            authError = null,
-                        )
+                        it.copy(isSignedIn = true, user = resp.user, authLoading = false, authError = null)
                     }
                     bootstrapAuthenticatedData()
                 }
                 .onFailure { err ->
                     _uiState.update {
-                        it.copy(
-                            authLoading = false,
-                            authError = err.message ?: "Google Sign-In failed",
-                        )
+                        it.copy(authLoading = false, authError = err.message ?: "Google Sign-In failed")
                     }
                 }
         }
@@ -232,6 +228,48 @@ class MainViewModel(
         }
     }
 
+    fun toggleZtlOverlay() {
+        _uiState.update { it.copy(showZtlOverlay = !it.showZtlOverlay) }
+    }
+
+    fun openSearchSheet(field: String = "dest", editingSavedKind: String? = null) {
+        _uiState.update {
+            it.copy(
+                isSearchSheetOpen = true,
+                activeSearchField = field,
+                editingSavedPlaceKind = editingSavedKind,
+                searchSuggestions = emptyList(),
+                droppedPin = null,
+            )
+        }
+    }
+
+    fun closeSearchSheet() {
+        _uiState.update {
+            it.copy(
+                isSearchSheetOpen = false,
+                editingSavedPlaceKind = null,
+                searchSuggestions = emptyList(),
+            )
+        }
+    }
+
+    fun closeDirections() {
+        _uiState.update {
+            it.copy(
+                origin = null,
+                destination = null,
+                originQuery = "",
+                destQuery = "",
+                routeResponse = null,
+                activePairId = null,
+                plannerError = null,
+                droppedPin = null,
+                isSearchSheetOpen = false,
+            )
+        }
+    }
+
     fun onQueryChanged(field: String, text: String) {
         _uiState.update {
             if (field == "origin") {
@@ -245,37 +283,100 @@ class MainViewModel(
             _uiState.update { it.copy(searchSuggestions = emptyList()) }
             return
         }
+        val gps = _uiState.value.userGpsLocation
         geocodeJob = viewModelScope.launch {
-            delay(260)
-            runCatching { repository.geocode(text.trim()) }.onSuccess { results ->
+            delay(240)
+            runCatching {
+                repository.geocode(text.trim(), biasLat = gps?.lat, biasLon = gps?.lon)
+            }.onSuccess { results ->
                 _uiState.update { it.copy(searchSuggestions = results) }
             }
         }
     }
 
     fun selectSuggestion(result: GeocodeResult) {
-        val field = _uiState.value.activeSearchField ?: "dest"
         val label = result.shortLabel.ifBlank { result.label }
-        val sel = EndpointSelection(label = label, latLon = LatLon(result.lat, result.lon))
-        _uiState.update {
-            if (field == "origin") {
-                it.copy(origin = sel, originQuery = label, activeSearchField = null, searchSuggestions = emptyList())
-            } else {
-                it.copy(destination = sel, destQuery = label, activeSearchField = null, searchSuggestions = emptyList())
+        val latLon = LatLon(result.lat, result.lon)
+        val editKind = _uiState.value.editingSavedPlaceKind
+
+        if (editKind != null) {
+            viewModelScope.launch {
+                repository.saveHomeOrWork(editKind, label, latLon.lat, latLon.lon)
+                _uiState.update {
+                    val savedName = if (editKind == "HOME") {
+                        if (it.locale == "it") "Casa salvata: $label" else "Home saved: $label"
+                    } else {
+                        if (it.locale == "it") "Lavoro salvato: $label" else "Work saved: $label"
+                    }
+                    it.copy(
+                        isSearchSheetOpen = false,
+                        editingSavedPlaceKind = null,
+                        searchSuggestions = emptyList(),
+                        destQuery = "",
+                        statusBanner = savedName,
+                    )
+                }
             }
+            return
         }
-        if (_uiState.value.origin != null && _uiState.value.destination != null) {
-            planRoundTrip()
+
+        val field = _uiState.value.activeSearchField
+        val sel = EndpointSelection(label = label, latLon = latLon)
+        if (field == "origin") {
+            _uiState.update {
+                it.copy(
+                    origin = sel,
+                    originQuery = label,
+                    isSearchSheetOpen = false,
+                    searchSuggestions = emptyList(),
+                )
+            }
+            if (_uiState.value.destination != null) planRoundTrip()
+        } else {
+            routeToDestination(sel)
         }
     }
 
-    fun clearField(field: String) {
+    fun selectSavedPlace(place: SavedPlaceEntity) {
+        val label = place.shortLabel.ifBlank { place.label }
+        routeToDestination(EndpointSelection(label, LatLon(place.lat, place.lon)))
+    }
+
+    /**
+     * Google-Maps-style 1-tap directions: defaults Origin (A) to live GPS ("Your location")
+     * if not already set, and immediately solves the always-Calm symmetric round-trip!
+     */
+    fun routeToDestination(dest: EndpointSelection) {
+        val cur = _uiState.value
+        val gps = cur.userGpsLocation
+        val defaultOrigin = cur.origin ?: if (gps != null) {
+            EndpointSelection(
+                label = if (cur.locale == "it") "Posizione attuale" else "Your location",
+                latLon = gps,
+            )
+        } else {
+            null
+        }
+
         _uiState.update {
-            if (field == "origin") {
-                it.copy(origin = null, originQuery = "", searchSuggestions = emptyList(), routeResponse = null)
-            } else {
-                it.copy(destination = null, destQuery = "", searchSuggestions = emptyList(), routeResponse = null)
-            }
+            it.copy(
+                origin = defaultOrigin,
+                originQuery = defaultOrigin?.label ?: "",
+                destination = dest,
+                destQuery = dest.label,
+                isSearchSheetOpen = false,
+                editingSavedPlaceKind = null,
+                searchSuggestions = emptyList(),
+                droppedPin = null,
+                plannerError = if (defaultOrigin == null) {
+                    if (it.locale == "it") "Seleziona la partenza (A) o attiva il GPS." else "Pick a starting point (A) or enable GPS."
+                } else {
+                    null
+                },
+            )
+        }
+        if (defaultOrigin != null) {
+            planRoundTrip()
         }
     }
 
@@ -287,48 +388,12 @@ class MainViewModel(
                 originQuery = cur.destination?.label ?: "",
                 destination = cur.origin,
                 destQuery = cur.origin?.label ?: "",
-                activeSearchField = null,
                 searchSuggestions = emptyList(),
             )
         }
         if (_uiState.value.origin != null && _uiState.value.destination != null) {
             planRoundTrip()
         }
-    }
-
-    fun selectPresetRoute(preset: RoutePreset) {
-        val o = EndpointSelection(preset.origin.label, LatLon(preset.origin.lat, preset.origin.lon))
-        val d = EndpointSelection(preset.destination.label, LatLon(preset.destination.lat, preset.destination.lon))
-        _uiState.update {
-            it.copy(
-                origin = o,
-                originQuery = o.label,
-                destination = d,
-                destQuery = d.label,
-                activeSearchField = null,
-                searchSuggestions = emptyList(),
-                droppedPin = null,
-            )
-        }
-        planRoundTrip()
-    }
-
-    fun selectCalmnessPreset(preset: CalmnessPreset) {
-        _uiState.update { it.copy(selectedPreset = preset) }
-        if (_uiState.value.origin != null && _uiState.value.destination != null) {
-            planRoundTrip()
-        }
-    }
-
-    fun toggleAvoidZtl() {
-        _uiState.update { it.copy(avoidZtl = !it.avoidZtl) }
-        if (_uiState.value.origin != null && _uiState.value.destination != null) {
-            planRoundTrip()
-        }
-    }
-
-    fun toggleZtlOverlay() {
-        _uiState.update { it.copy(showZtlOverlay = !it.showZtlOverlay) }
     }
 
     fun onMapLongPress(lat: Double, lon: Double) {
@@ -336,7 +401,7 @@ class MainViewModel(
         _uiState.update {
             it.copy(
                 droppedPin = DroppedPinState(LatLon(lat, lon), coordLabel, isResolving = true),
-                activeSearchField = null,
+                isSearchSheetOpen = false,
                 searchSuggestions = emptyList(),
             )
         }
@@ -360,21 +425,17 @@ class MainViewModel(
     }
 
     fun dismissDroppedPin() {
-        _uiState.update { it.copy(droppedPin = null, activeSearchField = null, searchSuggestions = emptyList()) }
+        _uiState.update { it.copy(droppedPin = null, searchSuggestions = emptyList()) }
     }
 
     fun applyDroppedPin(target: String) {
         val pin = _uiState.value.droppedPin ?: return
         val sel = EndpointSelection(pin.label, pin.latLon)
-        _uiState.update {
-            if (target == "origin") {
-                it.copy(origin = sel, originQuery = sel.label, droppedPin = null)
-            } else {
-                it.copy(destination = sel, destQuery = sel.label, droppedPin = null)
-            }
-        }
-        if (_uiState.value.origin != null && _uiState.value.destination != null) {
-            planRoundTrip()
+        if (target == "origin") {
+            _uiState.update { it.copy(origin = sel, originQuery = sel.label, droppedPin = null) }
+            if (_uiState.value.destination != null) planRoundTrip()
+        } else {
+            routeToDestination(sel)
         }
     }
 
@@ -382,7 +443,6 @@ class MainViewModel(
         val state = _uiState.value
         val o = state.origin ?: return
         val d = state.destination ?: return
-        val prefs = state.selectedPreset.prefs.copy(avoidZtl = state.avoidZtl)
 
         viewModelScope.launch {
             _uiState.update { it.copy(isPlanning = true, plannerError = null, statusBanner = null) }
@@ -390,7 +450,7 @@ class MainViewModel(
                 repository.planRoundTrip(
                     origin = o.latLon,
                     destination = d.latLon,
-                    preferences = prefs,
+                    preferences = ALWAYS_CALM_PREFERENCES,
                     locale = state.locale,
                 )
             }.onSuccess { resp ->
@@ -417,16 +477,12 @@ class MainViewModel(
         _uiState.update { it.copy(activePairId = pairId) }
     }
 
-    /**
-     * Saves & caches the active A<->B round-trip offline AND launches Turn-by-Turn GPS Navigation.
-     */
     fun startOutboundNavigation(hasLocationPermission: Boolean) {
         val state = _uiState.value
         val o = state.origin ?: return
         val d = state.destination ?: return
         val resp = state.routeResponse ?: return
         val pair = state.activePair ?: return
-        val prefs = state.selectedPreset.prefs.copy(avoidZtl = state.avoidZtl)
 
         viewModelScope.launch {
             repository.saveAndCacheTrip(
@@ -443,7 +499,7 @@ class MainViewModel(
                 originLabel = o.label,
                 destLabel = d.label,
                 destination = d.latLon,
-                preferences = prefs,
+                preferences = ALWAYS_CALM_PREFERENCES,
                 isReturnLeg = false,
                 locale = state.locale,
                 ztlWarnings = resp.ztlWarnings,
@@ -452,15 +508,11 @@ class MainViewModel(
         }
     }
 
-    /**
-     * One-tap Return Trip launcher: starts Turn-by-Turn GPS Navigation on the paired B->A corridor.
-     */
     fun startSavedReturnNavigation(hasLocationPermission: Boolean) {
         val saved = _uiState.value.savedTrip ?: return
         val decoded = repository.decodeSavedResponse(saved) ?: return
         val pair = decoded.allDisplayPairs().firstOrNull { it.id == saved.activePairId } ?: decoded.recommended
         val state = _uiState.value
-        val prefs = state.selectedPreset.prefs.copy(avoidZtl = state.avoidZtl)
 
         viewModelScope.launch {
             repository.markReturnTripStarted()
@@ -469,7 +521,7 @@ class MainViewModel(
                 originLabel = saved.destLabel,
                 destLabel = saved.originLabel,
                 destination = LatLon(saved.originLat, saved.originLon),
-                preferences = prefs,
+                preferences = ALWAYS_CALM_PREFERENCES,
                 isReturnLeg = true,
                 locale = state.locale,
                 ztlWarnings = decoded.ztlWarnings.filter { it.leg == "return" },
@@ -486,12 +538,6 @@ class MainViewModel(
             viewModelScope.launch {
                 runCatching { repository.markReadyForReturn() }
             }
-        }
-    }
-
-    fun clearSavedTrip() {
-        viewModelScope.launch {
-            repository.clearSavedTrip()
         }
     }
 
@@ -520,8 +566,8 @@ class MainViewModel(
 
     class Factory(
         private val repository: TripRepository,
-        private val navigationController: com.simpledriving.app.nav.NavigationController,
-        private val sessionExpiredFlow: kotlinx.coroutines.flow.SharedFlow<Unit>,
+        private val navigationController: NavigationController,
+        private val sessionExpiredFlow: SharedFlow<Unit>,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {

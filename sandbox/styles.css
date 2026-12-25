@@ -808,28 +808,24 @@ input[type="range"] {
   flex-shrink: 0;
 }
 
-/* Live Traffic Comparison Card (Google Routes API) */
-.traffic-block {
-  background: linear-gradient(180deg, #fafcff 0%, #ffffff 100%);
-}
-
-.traffic-head {
+/* Compact 1-Line Live Traffic Strip */
+.traffic-strip {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 9px;
+  padding: 8px 16px;
+  background: #f8fafd;
+  border-bottom: 1px solid var(--divider);
+  font-size: 0.74rem;
+  color: var(--ink-secondary);
 }
 
-.traffic-label {
+.traffic-strip-left {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--ink-secondary);
+  gap: 7px;
+  font-weight: 500;
 }
 
 .traffic-live-dot {
@@ -838,6 +834,7 @@ input[type="range"] {
   border-radius: 50%;
   background: #137333;
   box-shadow: 0 0 0 3px rgba(19, 115, 51, 0.16);
+  flex-shrink: 0;
 }
 
 .traffic-live-dot.moderate {
@@ -850,77 +847,12 @@ input[type="range"] {
   box-shadow: 0 0 0 3px rgba(197, 34, 31, 0.16);
 }
 
-.traffic-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.traffic-pill-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  padding: 9px 10px;
-  border: 1px solid var(--divider);
-  border-radius: 10px;
-  background: var(--surface);
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
-}
-
-.traffic-pill-card:hover {
-  background: var(--surface-hover);
-}
-
-.traffic-pill-card.active {
-  border-color: var(--blue);
-  background: var(--blue-soft);
-}
-
-.tp-title {
-  font-size: 0.7rem;
-  font-weight: 600;
-  color: var(--ink-secondary);
-}
-
-.tp-time {
-  font-family: "Plus Jakarta Sans", "Roboto", sans-serif;
-  font-size: 0.98rem;
-  font-weight: 700;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-  margin-top: 2px;
-}
-
-.tp-time.light {
-  color: #137333;
-}
-
-.tp-time.moderate {
+.rc-time-moderate {
   color: #b06000;
 }
 
-.tp-time.heavy {
+.rc-time-heavy {
   color: #c5221f;
-}
-
-.tp-split {
-  font-size: 0.69rem;
-  color: var(--ink-muted);
-  margin-top: 2px;
-}
-
-.traffic-summary {
-  margin-top: 8px;
-  font-size: 0.76rem;
-  line-height: 1.35;
-  color: var(--ink-secondary);
-}
-
-.traffic-summary.traffic-win {
-  color: #137333;
-  font-weight: 500;
 }
 
 /* Details Blocks */

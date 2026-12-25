@@ -197,11 +197,21 @@ function fmtMins(mins) {
 }
 
 function getPairTimeLabels(pair) {
-  const outMin = Math.max(1, Math.round(pair.outbound.metrics.duration_s / 60));
-  const retMin = Math.max(1, Math.round(pair.return_leg.metrics.duration_s / 60));
-  const totalTxt = fmtMins(outMin + retMin);
+  const isLive = pair.live_outbound_s != null && pair.live_return_s != null;
+  const outS = isLive ? pair.live_outbound_s : pair.outbound.metrics.duration_s;
+  const retS = isLive ? pair.live_return_s : pair.return_leg.metrics.duration_s;
+  const outMin = Math.max(1, Math.round(outS / 60));
+  const retMin = Math.max(1, Math.round(retS / 60));
+  const totalMins = outMin + retMin;
+  const totalTxt = fmtMins(totalMins);
   const splitTxt = outMin === retMin ? `${fmtMins(outMin)} each way` : `${outMin}m out · ${retMin}m back`;
-  return { totalTxt, splitTxt, outMin, retMin };
+  return { totalTxt, splitTxt, outMin, retMin, totalMins, isLive, congestion: pair.live_congestion || null };
+}
+
+function timeColorClass(pair, isRec, t) {
+  if (t.isLive && t.congestion === "heavy") return "rc-time-heavy";
+  if (t.isLive && t.congestion === "moderate") return "rc-time-moderate";
+  return isRec ? "rc-time-simple" : "";
 }
 
 function fmtKm(meters) {
@@ -292,9 +302,9 @@ function clearMapRoutes() {
   $("results-section").classList.add("hidden");
   $("mobile-peek-card").classList.add("hidden");
   $("mobile-peek-card").innerHTML = "";
-  if ($("traffic-block")) {
-    $("traffic-block").classList.add("hidden");
-    $("traffic-block").innerHTML = "";
+  if ($("traffic-strip")) {
+    $("traffic-strip").classList.add("hidden");
+    $("traffic-strip").innerHTML = "";
   }
   $("corridor-legend").classList.add("hidden");
   $("empty-state").classList.remove("hidden");
@@ -789,23 +799,15 @@ function getActivePair() {
   return all.find((p) => p.id === state.activePairId) || all[0];
 }
 
-function getTrafficPairLabels(outEst, retEst) {
-  const outMin = Math.max(1, Math.round(outEst.duration_s / 60));
-  const retMin = Math.max(1, Math.round(retEst.duration_s / 60));
-  const totalTxt = fmtMins(outMin + retMin);
-  const splitTxt = outMin === retMin ? `${fmtMins(outMin)} each way` : `${outMin}m out · ${retMin}m back`;
-  return { totalTxt, splitTxt, outMin, retMin };
-}
-
 function congestionBadgeText(level, delayS) {
   const dMin = Math.round((delayS || 0) / 60);
-  if (level === "heavy") return dMin >= 2 ? `Heavy traffic (+${dMin}m)` : "Heavy traffic";
+  if (level === "heavy") return dMin >= 2 ? `Heavy (+${dMin}m)` : "Heavy traffic";
   if (level === "moderate") return dMin >= 2 ? `Moderate (+${dMin}m)` : "Moderate traffic";
   return "Light traffic";
 }
 
-function buildPairBadges(pair, resp) {
-  const isFast = pair.id === resp.fastest_baseline.id;
+function buildPairBadges(pair, resp, allPairs) {
+  const isFastBaseline = pair.id === resp.fastest_baseline.id;
   const isRec = pair.id === resp.recommended.id;
   const ro = pair.outbound.metrics;
   const rr = pair.return_leg.metrics;
@@ -813,34 +815,26 @@ function buildPairBadges(pair, resp) {
   const lefts = ro.left_turns + rr.left_turns;
   const symPct = Math.round(pair.symmetry.spatial_overlap_pct);
 
+  const pairMins = getPairTimeLabels(pair).totalMins;
+  const recMins = getPairTimeLabels(resp.recommended).totalMins;
+  const minAllMins = Math.min(...allPairs.map((p) => getPairTimeLabels(p).totalMins));
+
   const badges = [];
-  if (!isFast && isRec) {
-    badges.push(`<span class="rc-badge rc-badge-green">Simplest</span>`);
-  } else if (isFast) {
+  if (isRec) {
+    if (pairMins <= minAllMins) {
+      badges.push(`<span class="rc-badge rc-badge-green">Simplest &amp; fastest</span>`);
+    } else {
+      badges.push(`<span class="rc-badge rc-badge-green">Simplest</span>`);
+    }
+  } else if (pairMins === minAllMins && pairMins < recMins) {
     badges.push(`<span class="rc-badge rc-badge-neutral">Fastest</span>`);
+  } else if (isFastBaseline) {
+    badges.push(`<span class="rc-badge rc-badge-neutral">Standard route</span>`);
   }
+
   badges.push(
     `<span class="rc-badge ${symPct >= 90 ? "rc-badge-blue" : "rc-badge-amber"}">${symPct}% same back</span>`
   );
-
-  // Live traffic pill on Simplest & Fastest cards when Google Routes data is available
-  const tr = resp.traffic;
-  if (tr) {
-    if (isRec && tr.recommended_outbound && tr.recommended_return) {
-      const t = getTrafficPairLabels(tr.recommended_outbound, tr.recommended_return);
-      const cong = tr.recommended_congestion || "light";
-      badges.push(
-        `<span class="rc-badge rc-badge-traffic-${cong}"><i class="traffic-dot"></i>${t.totalTxt} live</span>`
-      );
-    } else if (isFast && tr.fastest_outbound && tr.fastest_return) {
-      const t = getTrafficPairLabels(tr.fastest_outbound, tr.fastest_return);
-      const cong = tr.fastest_congestion || "light";
-      badges.push(
-        `<span class="rc-badge rc-badge-traffic-${cong}"><i class="traffic-dot"></i>${t.totalTxt} live</span>`
-      );
-    }
-  }
-
   if (avgHw === 0) {
     badges.push(`<span class="rc-badge rc-badge-green">No highways</span>`);
   } else if (avgHw >= 40) {
@@ -850,65 +844,25 @@ function buildPairBadges(pair, resp) {
   return badges.join("");
 }
 
-function renderTrafficBlock(resp, active) {
-  const el = $("traffic-block");
+function renderTrafficStrip(resp) {
+  const el = $("traffic-strip");
   if (!el) return;
   const tr = resp.traffic;
-  if (!tr || !tr.fastest_outbound || !tr.fastest_return) {
+  if (!tr) {
     el.classList.add("hidden");
     el.innerHTML = "";
     return;
   }
-
-  const fast = resp.fastest_baseline;
-  const rec = resp.recommended;
-  const fastT = getTrafficPairLabels(tr.fastest_outbound, tr.fastest_return);
-  const hasRec = Boolean(tr.recommended_outbound && tr.recommended_return);
-  const recT = hasRec ? getTrafficPairLabels(tr.recommended_outbound, tr.recommended_return) : null;
-
-  const worstCong =
-    tr.fastest_congestion === "heavy" || tr.recommended_congestion === "heavy"
-      ? "heavy"
-      : tr.fastest_congestion === "moderate" || tr.recommended_congestion === "moderate"
-      ? "moderate"
-      : "light";
-  const maxDelay = Math.max(tr.fastest_delay_s || 0, tr.recommended_delay_s || 0);
-  const isWin = tr.diff_vs_fastest_s != null && tr.diff_vs_fastest_s <= 60;
-
+  const cong = tr.congestion_level || tr.fastest_congestion || "light";
+  const maxDelay = tr.max_delay_s != null ? tr.max_delay_s : Math.max(tr.fastest_delay_s || 0, tr.recommended_delay_s || 0);
   el.innerHTML = `
-    <div class="traffic-head">
-      <span class="traffic-label">
-        <i class="traffic-live-dot ${worstCong}"></i>
-        Live traffic · Google
-      </span>
-      <span class="rc-badge rc-badge-traffic-${worstCong}">${escapeHtml(congestionBadgeText(worstCong, maxDelay))}</span>
-    </div>
-    <div class="traffic-grid">
-      <button id="traffic-pick-rec" type="button" class="traffic-pill-card ${active.id === rec.id ? "active" : ""}">
-        <span class="tp-title">Simplest (live)</span>
-        <span class="tp-time ${tr.recommended_congestion || "light"}">${recT ? recT.totalTxt : "—"}</span>
-        <span class="tp-split">${recT ? recT.splitTxt : "Not available"}</span>
-      </button>
-      <button id="traffic-pick-fast" type="button" class="traffic-pill-card ${active.id === fast.id && rec.id !== fast.id ? "active" : ""}">
-        <span class="tp-title">Fastest (live)</span>
-        <span class="tp-time ${tr.fastest_congestion || "light"}">${fastT.totalTxt}</span>
-        <span class="tp-split">${fastT.splitTxt}</span>
-      </button>
-    </div>
-    <div class="traffic-summary ${isWin ? "traffic-win" : ""}">${escapeHtml(tr.summary_text || "")}</div>
+    <span class="traffic-strip-left">
+      <i class="traffic-live-dot ${cong}"></i>
+      <span>Live traffic times · Google</span>
+    </span>
+    <span class="rc-badge rc-badge-traffic-${cong}">${escapeHtml(congestionBadgeText(cong, maxDelay))}</span>
   `;
   el.classList.remove("hidden");
-
-  $("traffic-pick-rec").addEventListener("click", () => {
-    closeStepPopup();
-    state.activePairId = rec.id;
-    renderResults(false);
-  });
-  $("traffic-pick-fast").addEventListener("click", () => {
-    closeStepPopup();
-    state.activePairId = fast.id;
-    renderResults(false);
-  });
 }
 
 function renderResults(shouldFit = true) {
@@ -933,8 +887,8 @@ function renderResults(shouldFit = true) {
   const active = getActivePair();
   const actTimes = getPairTimeLabels(active);
 
-  // Live traffic comparison block (shown when Google Routes API returned data)
-  renderTrafficBlock(resp, active);
+  // Compact 1-line live traffic status strip
+  renderTrafficStrip(resp);
 
   // Mobile expanded pinned bar title
   $("mobile-expanded-title").textContent = `${allPairs.length} route option${allPairs.length === 1 ? "" : "s"}`;
@@ -946,14 +900,14 @@ function renderResults(shouldFit = true) {
   $("mobile-peek-card").innerHTML = `
     <div class="rc-top">
       <div>
-        <span class="rc-time ${active.id !== fast.id ? "rc-time-simple" : ""}">${actTimes.totalTxt}</span>
+        <span class="rc-time ${timeColorClass(active, active.id === rec.id, actTimes)}">${actTimes.totalTxt}</span>
         <span class="rc-each">${actTimes.splitTxt}</span>
       </div>
       <span class="rc-dist">${fmtKm(active.total_distance_m)}</span>
     </div>
     <div class="rc-via">${escapeHtml(actViaTxt)}</div>
     <div class="peek-footer">
-      <div class="rc-badges" style="margin-top:0">${buildPairBadges(active, resp)}</div>
+      <div class="rc-badges" style="margin-top:0">${buildPairBadges(active, resp, allPairs)}</div>
       <button id="peek-toggle-btn" class="peek-toggle-btn">Details ▲</button>
     </div>
   `;
@@ -964,7 +918,6 @@ function renderResults(shouldFit = true) {
   cardsEl.innerHTML = "";
   for (const pair of allPairs) {
     const isAct = pair.id === active.id;
-    const isFast = pair.id === fast.id;
     const t = getPairTimeLabels(pair);
     const viaRoads = (pair.symmetry.shared_roads || []).slice(0, 2);
     const viaTxt = viaRoads.length ? `via ${viaRoads.join(" · ")}` : pair.roleLabel;
@@ -976,13 +929,13 @@ function renderResults(shouldFit = true) {
     btn.innerHTML = `
       <div class="rc-top">
         <div>
-          <span class="rc-time ${!isFast ? "rc-time-simple" : ""}">${t.totalTxt}</span>
+          <span class="rc-time ${timeColorClass(pair, pair.id === rec.id, t)}">${t.totalTxt}</span>
           <span class="rc-each">${t.splitTxt}</span>
         </div>
         <span class="rc-dist">${fmtKm(pair.total_distance_m)}</span>
       </div>
       <div class="rc-via">${escapeHtml(viaTxt)}</div>
-      <div class="rc-badges">${buildPairBadges(pair, resp)}</div>
+      <div class="rc-badges">${buildPairBadges(pair, resp, allPairs)}</div>
     `;
     btn.addEventListener("click", () => {
       closeStepPopup();
@@ -992,13 +945,17 @@ function renderResults(shouldFit = true) {
     cardsEl.appendChild(btn);
   }
 
-  // 4-Metric Comparison Strip (avoid comparing Fastest against itself!)
-  const comparingToFastest = active.id !== fast.id || rec.id === fast.id;
-  const refPair = comparingToFastest ? fast : rec;
-  const refName = comparingToFastest ? "fast" : "simple";
-  $("details-title").textContent = comparingToFastest
+  // 4-Metric Comparison Strip (avoid comparing Fastest/Standard against itself!)
+  const comparingToBaseline = active.id !== fast.id || rec.id === fast.id;
+  const refPair = comparingToBaseline ? fast : rec;
+  const fastIsActuallyFaster = getPairTimeLabels(fast).totalMins < getPairTimeLabels(rec).totalMins;
+  const baselineShortName = fastIsActuallyFaster ? "fast" : "std";
+  const refName = comparingToBaseline ? baselineShortName : "simple";
+  $("details-title").textContent = comparingToBaseline
     ? "Why this route is simpler"
-    : "Fastest baseline (vs. Simplest)";
+    : fastIsActuallyFaster
+    ? "Fastest baseline (vs. Simplest)"
+    : "Standard route (vs. Simplest)";
 
   const actOut = active.outbound.metrics;
   const actRet = active.return_leg.metrics;
@@ -1151,11 +1108,13 @@ function renderCallouts() {
     const fastPt = midpointOf(fast.outbound.geometry.coordinates, 0.68);
     if (fastPt) {
       const fastTimes = getPairTimeLabels(fast);
+      const recTimes = getPairTimeLabels(rec);
+      const fastLabel = fastTimes.totalMins < recTimes.totalMins ? "Fastest" : "Standard";
       const el = document.createElement("div");
       el.className = "route-callout";
       el.innerHTML = `
         <div class="callout-time">${fastTimes.totalTxt}</div>
-        <div class="callout-sub">Fastest · ${Math.round(fast.symmetry.spatial_overlap_pct)}% back</div>
+        <div class="callout-sub">${fastLabel} · ${Math.round(fast.symmetry.spatial_overlap_pct)}% back</div>
       `;
       el.addEventListener("click", (e) => {
         e.stopPropagation();

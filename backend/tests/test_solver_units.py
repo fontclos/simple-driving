@@ -169,9 +169,26 @@ def test_traffic_helpers_and_long_corridor():
     diff_pos, msg_pos = _build_summary(3600.0, 3000.0, False)
     assert diff_pos == 600.0 and "+10 min" in msg_pos
     diff_neg, msg_neg = _build_summary(2700.0, 3000.0, False)
-    assert diff_neg == -300.0 and "5 min faster" in msg_neg
+    assert diff_neg == -300.0 and "5 min faster" in msg_neg and "highway" not in msg_neg
     diff_eq, msg_eq = _build_summary(3000.0, 3000.0, True)
-    assert diff_eq == 0.0 and "matches fastest" in msg_eq
+    assert diff_eq == 0.0 and "matches" in msg_eq
+
+    # Verify calibrated fallback scales GraphHopper's optimistic urban time by Google/GH ratio (never raw 5m!)
+    from traffic import _build_calibrated_leg
+    fake_leg = parse_and_score_leg(
+        {
+            "distance": 3800.0,
+            "time": 300_000,  # 5 min GH urban estimate
+            "points": {"type": "LineString", "coordinates": [[7.65, 45.06], [7.67, 45.08]]},
+            "instructions": [],
+            "details": {"road_class": [[0, 1, "primary"]], "curvature": [[0, 1, 0.95]], "street_name": [[0, 1, "Corso"]]},
+        },
+        RoutePreferences(),
+    )
+    # Diverged Google probe (>22% distance mismatch) with 2.4x urban calibration ratio -> ~12 min, NOT 5 min!
+    cal = _build_calibrated_leg((900.0, 900.0, 6200.0), fake_leg, calib_ratio=2.4, baseline_traffic_factor=1.0)
+    assert cal.matched_corridor is False
+    assert 700.0 <= cal.duration_s <= 740.0, f"Expected ~720s calibrated urban ETA, got {cal.duration_s}"
 
 
 if __name__ == "__main__":

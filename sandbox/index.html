@@ -23,7 +23,7 @@
       rel="stylesheet"
     />
     <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-    <link rel="stylesheet" href="styles.css?v=5" />
+    <link rel="stylesheet" href="styles.css?v=6" />
   </head>
   <body>
     <div id="app">
@@ -146,10 +146,10 @@
           <!-- Route Results -->
           <div id="results-section" class="results-section hidden">
             <div class="sheet-full-content">
-              <div id="route-cards" class="route-cards" role="listbox" aria-label="Route options"></div>
+              <!-- Compact Live Traffic Status Strip (Google Routes API) -->
+              <div id="traffic-strip" class="traffic-strip hidden"></div>
 
-              <!-- Live Traffic ETA Comparison (Google Routes API) -->
-              <div id="traffic-block" class="details-block traffic-block hidden"></div>
+              <div id="route-cards" class="route-cards" role="listbox" aria-label="Route options"></div>
 
               <!-- Compact comparison -->
               <div class="details-block">
@@ -284,6 +284,6 @@
       </div>
     </div>
 
-    <script src="app.js?v=6"></script>
+    <script src="app.js?v=7"></script>
   </body>
 </html>

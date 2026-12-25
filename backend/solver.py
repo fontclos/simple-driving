@@ -404,24 +404,19 @@ async def solve_round_trip(req: RoundTripRequest) -> RoundTripResponse:
     """
     Public solver entry point:
     - Resolves symmetric simple round trips via cached GraphHopper solver (10 min TTL).
-    - Optionally enriches with Google Routes API live traffic comparison (3 min TTL),
-      gracefully skipped if GOOGLE_ROUTES_API_KEY is unset or include_traffic=False.
+    - Optionally enriches EVERY displayed pair with calibrated Google Routes live traffic
+      ETAs (3 min TTL), gracefully skipped if GOOGLE_ROUTES_API_KEY is unset or include_traffic=False.
     """
     t0 = time.perf_counter()
     resp = await solve_round_trip_core(req)
 
     if req.include_traffic:
-        from traffic import fetch_live_traffic_comparison, is_traffic_enabled
+        from traffic import enrich_response_with_live_traffic, is_traffic_enabled
 
         if is_traffic_enabled():
-            traffic = await fetch_live_traffic_comparison(
-                req.origin,
-                req.destination,
-                resp.recommended,
-                resp.fastest_baseline,
-            )
-            if traffic is not None:
+            enriched = await enrich_response_with_live_traffic(req.origin, req.destination, resp)
+            if enriched.traffic is not None:
                 elapsed_ms = max(1, int((time.perf_counter() - t0) * 1000))
-                return resp.model_copy(update={"traffic": traffic, "compute_time_ms": elapsed_ms})
+                return enriched.model_copy(update={"compute_time_ms": elapsed_ms})
 
     return resp

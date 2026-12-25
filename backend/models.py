@@ -82,6 +82,8 @@ class LiveTrafficComparison(BaseModel):
     provider: str = "google_routes"
     fetched_at_utc: str
     cached: bool = False
+    congestion_level: str = "light"  # overall worst congestion: "light" | "moderate" | "heavy"
+    max_delay_s: float = 0.0
     fastest_outbound: TrafficLegEstimate
     fastest_return: TrafficLegEstimate
     fastest_total_s: float
@@ -111,6 +113,12 @@ class RoundTripPair(BaseModel):
     time_overhead_vs_fastest_pct: float
     avg_simplicity_score: float
     combined_score: float
+    # Populated when Google Routes live traffic is enabled (apples-to-apples across every displayed card)
+    live_outbound_s: float | None = None
+    live_return_s: float | None = None
+    live_total_s: float | None = None
+    live_delay_s: float | None = None
+    live_congestion: str | None = None
 
 
 class RoundTripResponse(BaseModel):

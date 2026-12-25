@@ -14,31 +14,53 @@
       hero_subtitle:
         "Simple Driving skips stressful multi-lane merges, tricky left turns, narrow backroads, and active Italian ZTLs — planning your outbound and return trips together so the drive back always feels familiar.",
       hero_cta_primary: "Private Beta — Sign in",
-      hero_cta_secondary: "Explore features",
+      hero_cta_secondary: "See it in action",
       hero_footnote:
         "Access is currently by personal invite. Have an invite email? Open the link inside to register and download the Android app.",
-      showcase_route: "Torino ↔ Alba · Simplest Symmetric",
-      showcase_metric: "98% same road back · 0 ZTLs",
-      features_heading: "Built for calm, predictable everyday driving",
+      badge_android_auto: "Android Auto",
+      proof_ztl: "GIS-verified ZTLs across 30 cities",
+      proof_sym: "Outbound & return planned together",
+      proof_auto: "Phone HUD & native Android Auto",
+      proof_privacy: "GPS tracks or home addresses stored",
+      features_heading: "Real screens from Northern Italy's roads",
       features_sub:
-        "Designed from the ground up for Northern Italy's roads, roundabouts, tunnels, and historic city centers.",
-      f1_title: "Simplest, not just fastest",
-      f1_desc:
-        "Minimizes stressful merges, left turns across traffic, narrow 1-lane shortcuts, and steep hairpins while keeping travel times truthful with live traffic.",
-      f2_title: "Same familiar road back",
-      f2_desc:
-        "Plans outbound A→B and return B→A together as a matched pair. Hours after parking, tap one button to drive home on the exact road you already know.",
-      f3_title: "Time-aware Italian ZTLs",
-      f3_desc:
-        "Checks weekday, evening, holiday, and patron-saint ZTL schedules across Northern Italy for both departure and return times, warning you if your destination is inside an active zone.",
-      f4_title: "Native Android Auto & 3D HUD",
-      f4_desc:
-        "Full turn-by-turn guidance on your car's head unit and instrument cluster, with roundabout exit numbers, speed limits, autovelox alerts, and calm Italian/English voice prompts.",
+        "Every route, ZTL boundary, roundabout exit, and Android Auto view below comes directly from Simple Driving's live Northern Italy routing engine. Tap any screen to inspect it full-size.",
+      s1_title: "Simplest road out, same familiar road back",
+      s1_desc:
+        "Instead of chasing a 4-minute shortcut through narrow backroads and awkward merges, Simple Driving pairs your outbound A→B and return B→A routes into one calm, high-symmetry corridor.",
+      s1_p1: "Side-by-side comparison of Simplest Symmetric vs. Fastest baseline with live traffic ETAs",
+      s1_p2: "Always-calm arterial preference — fewer sharp turns, fewer lane merges, fewer surprises",
+      s1_p3: "Return leg B→A is cached offline on your phone so one tap brings you home hours later",
+      shot_roundtrip_caption: "Torino ↔ Alba · 100% same road back, return leg cached offline",
+      s2_title: "Time-aware Italian ZTL avoidance",
+      s2_desc:
+        "Active ZTL cameras are evaluated against your exact departure and return times in Rome local time — including weekdays, night windows, Italian public holidays, and daylight saving time.",
+      s2_p1: "51 official municipal GIS & OSM zones across 30 Northern Italy cities (Torino, Milano, Bologna, Bergamo, Verona, Padova…)",
+      s2_p2: "Routes automatically detour around active camera gates with 0 m intrusion",
+      s2_p3: "If your destination sits inside an active ZTL, routing still completes with a clear localized warning",
+      shot_ztl_caption: "Torino at Tue 08:30 · Official 5T ZTL Centrale & Romana polygons bypassed cleanly",
+      s3_title: "Clear 3D turn-by-turn HUD & autovelox alerts",
+      s3_desc:
+        "Built for glanceability at highway and city speeds: high-contrast maneuver cards, Italian roundabout exit counts, posted speed limits, and calm Italian or English voice prompts.",
+      s3_p1: "Explicit roundabout exit badges (e.g. 2ª uscita) plus a \"Then\" preview for the following turn",
+      s3_p2: "Authentic Italian circular speed limit sign paired with live GPS speed and OSM autovelox warnings",
+      s3_p3: "Off-route rerouting pulls you calmly back onto your simple corridor rather than cutting through alleys",
+      shot_hud_caption: "3D Driving HUD · Roundabout exit badge, Italian speed sign & 350 m autovelox alert",
+      s4_title: "Native Android Auto, designed like Google Maps",
+      s4_desc:
+        "Plug into your car or connect wirelessly: Simple Driving runs natively on your head unit with clean map pan/zoom controls, route overview, active ZTL shading, and one-tap Return Trip when parked.",
+      s4_p1: "Clean home screen with Home, Work, Recent places, and instant Return Trip — zero clutter",
+      s4_p2: "Interactive MapActionStrip (Pan, Zoom +, −, Re-center) and Route Overview toggle",
+      s4_p3: "Compatible across Android Auto head units from Car App API 1 through 7",
+      shot_auto_caption: "Android Auto · Widescreen turn card, MapActionStrip & cached B→A return status",
       f5_title: "Tunnel & valley resilience",
       f5_desc:
         "Automatically caches your active A↔B corridor map tiles on your phone before you roll out, with smooth tunnel dead-reckoning and automatic dark night mode.",
-      f6_title: "Privacy-first by design",
+      f6_title: "Live traffic, smart fallback",
       f6_desc:
+        "Uses live Google Routes traffic ETAs by default with an automatic offline GraphHopper fallback if signal drops in Alpine valleys or tunnels.",
+      f7_title: "Privacy-first by design",
+      f7_desc:
         "Zero ad tracking, zero raw GPS history stored on servers, and no home addresses uploaded. Saved places stay strictly on your Android device.",
       login_title: "Sign in to Simple Driving",
       login_desc:
@@ -74,7 +96,7 @@
       step_1:
         "<strong>Sign in on your phone:</strong> Open Simple Driving and log in with Google or your invited email &amp; password.",
       step_2:
-        "<strong>Plan A ↔ B together:</strong> Pick your destination and calmness preset (Calm / Balanced / Fast+Sym). Active Northern Italy ZTLs are avoided automatically for both legs.",
+        "<strong>Plan A ↔ B together:</strong> Pick your destination and Simple Driving automatically finds the calmest symmetric route, avoiding active Northern Italy ZTLs for both legs.",
       step_3:
         "<strong>Connect to Android Auto:</strong> Plug into your car (or connect wirelessly) — Simple Driving appears right in your car's Navigation apps with live turn cards and cluster guidance.",
       step_4:
@@ -118,31 +140,53 @@
       hero_subtitle:
         "Simple Driving evita immissioni stressanti, svolte a sinistra difficili, stradine strette e ZTL attive — pianificando andata e ritorno insieme così il rientro è sempre familiare.",
       hero_cta_primary: "Beta Privata — Accedi",
-      hero_cta_secondary: "Scopri le funzioni",
+      hero_cta_secondary: "Guarda come funziona",
       hero_footnote:
         "L'accesso è attualmente su invito personale. Hai ricevuto un'email di invito? Apri il link per registrarti e scaricare l'app Android.",
-      showcase_route: "Torino ↔ Alba · Più semplice e simmetrico",
-      showcase_metric: "98% stessa strada al ritorno · 0 ZTL",
-      features_heading: "Progettato per una guida serena e prevedibile",
+      badge_android_auto: "Android Auto",
+      proof_ztl: "ZTL verificate GIS in 30 città",
+      proof_sym: "Andata e ritorno pianificati insieme",
+      proof_auto: "HUD 3D su telefono e Android Auto",
+      proof_privacy: "Tracce GPS o indirizzi salvati sui server",
+      features_heading: "Schermate reali sulle strade del Nord Italia",
       features_sub:
-        "Pensato per le strade del Nord Italia: rotonde, gallerie alpine, colline e centri storici con ZTL.",
-      f1_title: "Più semplice, non solo più veloce",
-      f1_desc:
-        "Riduce svincoli complessi, svolte a sinistra, scorciatoie strette e tornanti ripidi mantenendo tempi reali con traffico in diretta.",
-      f2_title: "La stessa strada al ritorno",
-      f2_desc:
-        "Pianifica andata A→B e ritorno B→A insieme. Ore dopo aver parcheggiato, tocca un solo pulsante per tornare sulla stessa strada che già conosci.",
-      f3_title: "ZTL italiane basate su data e ora",
-      f3_desc:
-        "Verifica gli orari feriali, serali, festivi e del patrono in tutto il Nord Italia sia all'andata che al ritorno, avvisandoti se la destinazione è dentro una ZTL attiva.",
-      f4_title: "Android Auto nativo e HUD 3D",
-      f4_desc:
-        "Navigazione completa sullo schermo dell'auto e sul cruscotto, con uscite delle rotonde, limiti di velocità, autovelox e voce calma in italiano o inglese.",
+        "Ogni percorso, confine ZTL, uscita di rotonda e vista Android Auto qui sotto arriva direttamente dal motore live di Simple Driving. Tocca qualsiasi schermata per ingrandirla.",
+      s1_title: "La strada più semplice all'andata, la stessa al ritorno",
+      s1_desc:
+        "Invece di inseguire scorciatoie di 4 minuti su stradine strette e svincoli complessi, Simple Driving abbina andata A→B e ritorno B→A in un unico corridoio calmo e simmetrico.",
+      s1_p1: "Confronto affiancato tra Più semplice e Più veloce con tempi reali del traffico live",
+      s1_p2: "Preferenza automatica per arterie scorrevoli — meno svolte brusche, meno immissioni, meno sorprese",
+      s1_p3: "Il ritorno B→A resta salvato offline sul telefono: ore dopo basta un tocco per rientrare",
+      shot_roundtrip_caption: "Torino ↔ Alba · 100% stessa strada al ritorno, tratta salvata offline",
+      s2_title: "ZTL italiane calcolate su giorno e ora reali",
+      s2_desc:
+        "I varchi ZTL vengono verificati sull'orario esatto di partenza e ritorno (ora locale di Roma), inclusi giorni feriali, fasce notturne, festivi nazionali e ora legale.",
+      s2_p1: "51 zone ufficiali da dati GIS comunali e OSM in 30 città del Nord Italia (Torino, Milano, Bologna, Bergamo, Verona, Padova…)",
+      s2_p2: "Deviazione automatica attorno ai varchi attivi con 0 m dentro la ZTL",
+      s2_p3: "Se la destinazione è dentro una ZTL attiva, il percorso arriva comunque con un avviso chiaro",
+      shot_ztl_caption: "Torino mar 08:30 · Poligoni ufficiali 5T ZTL Centrale e Romana aggirati con 0 varchi",
+      s3_title: "HUD 3D turn-by-turn chiaro e avvisi autovelox",
+      s3_desc:
+        "Progettato per leggersi in un attimo alla guida: banner verdi ad alto contrasto, numero uscita nelle rotonde, limiti di velocità italiani e voce calma in italiano o inglese.",
+      s3_p1: "Badge esplicito per l'uscita della rotonda (es. 2ª uscita) e anteprima «Poi» della svolta successiva",
+      s3_p2: "Cartello italiano del limite di velocità con velocità GPS reale e avvisi autovelox da OpenStreetMap",
+      s3_p3: "Se sbagli svolta, il ricalcolo ti riporta dolcemente sul corridoio semplice senza infilarti in vicoli",
+      shot_hud_caption: "HUD 3D · Uscita rotonda, limite di velocità italiano e avviso autovelox a 350 m",
+      s4_title: "Android Auto nativo, familiare come Google Maps",
+      s4_desc:
+        "Collega il telefono via cavo o wireless: Simple Driving gira nativamente sullo schermo dell'auto con controlli mappa Pan/Zoom, vista panoramica, ZTL attive e ritorno in un tocco.",
+      s4_p1: "Schermata iniziale pulita con Casa, Lavoro, Recenti e Ritorno rapido — zero distrazioni",
+      s4_p2: "Controlli mappa interattivi (Sposta, Zoom +, −, Ricentra) e pulsante Panoramica percorso",
+      s4_p3: "Compatibile con tutti i sistemi Android Auto da Car App API 1 a 7",
+      shot_auto_caption: "Android Auto · Scheda svolta widescreen, controlli mappa e ritorno B→A pronto",
       f5_title: "Pronto per gallerie e valli",
       f5_desc:
         "Salva automaticamente le mappe offline del tuo corridoio A↔B prima di partire, con avanzamento fluido in galleria e tema notturno automatico.",
-      f6_title: "Privacy prima di tutto",
+      f6_title: "Traffico live, fallback automatico",
       f6_desc:
+        "Usa i tempi di traffico live Google Routes di default, passando automaticamente al calcolo offline GraphHopper se cade il segnale in montagna.",
+      f7_title: "Privacy prima di tutto",
+      f7_desc:
         "Zero tracciamento pubblicitario, zero tracce GPS grezze sui server e nessun indirizzo di casa caricato. I tuoi luoghi restano solo sul telefono.",
       login_title: "Accedi a Simple Driving",
       login_desc:
@@ -178,7 +222,7 @@
       step_1:
         "<strong>Accedi dal telefono:</strong> Apri Simple Driving ed entra con Google oppure con email e password.",
       step_2:
-        "<strong>Pianifica A ↔ B insieme:</strong> Scegli destinazione e livello di calma (Tranquillo / Bilanciato / Veloce+Sim). Le ZTL attive nel Nord Italia vengono evitate automaticamente.",
+        "<strong>Pianifica A ↔ B insieme:</strong> Scegli la destinazione e Simple Driving trova automaticamente il percorso più calmo e simmetrico, evitando le ZTL attive nel Nord Italia.",
       step_3:
         "<strong>Collega Android Auto:</strong> Collega il telefono all'auto: Simple Driving appare tra i navigatori con indicazioni chiare e supporto cruscotto.",
       step_4:
@@ -1015,6 +1059,45 @@
         }
       } catch (err) {
         showAlert("admin-alert", err.message, "error");
+      }
+    });
+
+    // Screenshot Lightbox Modal (click any real app screenshot to inspect full-size)
+    const lbModal = $("lightbox-modal");
+    const lbImg = $("lightbox-img");
+    const lbCaption = $("lightbox-caption");
+    const closeLightbox = () => {
+      if (!lbModal) return;
+      lbModal.classList.add("hidden");
+      document.body.style.overflow = "";
+    };
+    document.querySelectorAll("[data-lightbox-src]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!lbModal || !lbImg) return;
+        const src = btn.getAttribute("data-lightbox-src");
+        const capKey = btn.getAttribute("data-lightbox-caption-key");
+        const imgEl = btn.querySelector("img");
+        lbImg.src = src || "";
+        lbImg.alt = imgEl ? imgEl.alt : "Simple Driving screenshot";
+        if (lbCaption) {
+          const dict = I18N[state.lang] || I18N.en;
+          lbCaption.textContent = (capKey && dict[capKey]) || "";
+        }
+        lbModal.classList.remove("hidden");
+        document.body.style.overflow = "hidden";
+      });
+    });
+    if ($("lightbox-close-btn")) {
+      $("lightbox-close-btn").addEventListener("click", closeLightbox);
+    }
+    if (lbModal) {
+      lbModal.addEventListener("click", (e) => {
+        if (e.target === lbModal) closeLightbox();
+      });
+    }
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && lbModal && !lbModal.classList.contains("hidden")) {
+        closeLightbox();
       }
     });
   }

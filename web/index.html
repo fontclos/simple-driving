@@ -18,7 +18,7 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css?v=1" />
+    <link rel="stylesheet" href="/styles.css?v=2" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
   </head>
   <body>
@@ -48,7 +48,7 @@
       <div id="view-landing">
         <section class="hero-section">
           <div class="container hero-grid">
-            <div>
+            <div class="hero-copy">
               <div class="hero-eyebrow" data-i18n="hero_eyebrow">Android &amp; Android Auto · Northern Italy</div>
               <h1 class="hero-title" data-i18n="hero_title">Drive the simplest route. Take the same road home.</h1>
               <p class="hero-subtitle" data-i18n="hero_subtitle">
@@ -58,51 +58,69 @@
                 <button id="hero-signin-btn" class="btn btn-primary" type="button" data-i18n="hero_cta_primary">
                   Private Beta — Sign in
                 </button>
-                <a href="#features" class="btn btn-secondary" data-i18n="hero_cta_secondary">Explore features</a>
+                <a href="#features" class="btn btn-secondary" data-i18n="hero_cta_secondary">See it in action</a>
               </div>
               <p class="hero-footnote" data-i18n="hero_footnote">
                 Access is currently by personal invite. Have an invite email? Open the link inside to register and download the Android app.
               </p>
             </div>
 
-            <div class="showcase-frame" aria-label="Simple Driving Android and Android Auto preview">
-              <svg class="showcase-svg" viewBox="0 0 520 350" xmlns="http://www.w3.org/2000/svg">
-                <defs>
-                  <linearGradient id="mapBg" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stop-color="#eef3ec" />
-                    <stop offset="55%" stop-color="#f6f4ee" />
-                    <stop offset="100%" stop-color="#e8f0f8" />
-                  </linearGradient>
-                </defs>
-                <rect width="520" height="350" rx="12" fill="url(#mapBg)" />
-                <!-- Stylized river & Alpine/Langhe contour hints -->
-                <path d="M0 240 C120 225, 220 275, 360 250 C440 235, 480 265, 520 255" fill="none" stroke="#c8dff8" stroke-width="14" stroke-linecap="round" />
-                <!-- Fastest stressful gray motorway baseline -->
-                <path d="M68 92 C145 72, 230 148, 305 142 C365 138, 412 195, 444 256" fill="none" stroke="#b0b7bf" stroke-width="6" stroke-dasharray="9 6" stroke-linecap="round" />
-                <!-- Active ZTL avoided zone (clearly above-left of the blue route) -->
-                <polygon points="30,36 92,30 100,68 34,74" fill="#c5221f" fill-opacity="0.14" stroke="#c5221f" stroke-width="2" stroke-dasharray="4 3" />
-                <text x="36" y="24" font-family="Inter, sans-serif" font-size="10.5" font-weight="700" fill="#c5221f">ZTL avoided</text>
-                <!-- Simple Symmetric Shared A<->B Google Blue Corridor -->
-                <path d="M68 92 C110 150, 178 198, 266 218 C340 234, 396 236, 444 256" fill="none" stroke="#1557b0" stroke-width="11" stroke-linecap="round" />
-                <path d="M68 92 C110 150, 178 198, 266 218 C340 234, 396 236, 444 256" fill="none" stroke="#4285f4" stroke-width="7" stroke-linecap="round" />
-                <!-- Origin A & Destination B pins -->
-                <circle cx="68" cy="92" r="8" fill="#ffffff" stroke="#1b1f24" stroke-width="4" />
-                <text x="84" y="88" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="700" fill="#1b1f24">Torino (A)</text>
-                <circle cx="444" cy="256" r="9" fill="#c5221f" stroke="#ffffff" stroke-width="3" />
-                <text x="380" y="282" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="700" fill="#1b1f24">Alba (B)</text>
-                <!-- Android Auto Top Green Turn Banner Mock -->
-                <rect x="242" y="18" width="258" height="66" rx="14" fill="#137333" />
-                <text x="262" y="45" font-family="Plus Jakarta Sans, sans-serif" font-size="18" font-weight="700" fill="#ffffff">250 m · 2nd exit</text>
-                <text x="262" y="66" font-family="Inter, sans-serif" font-size="12" fill="#e6f4ea">Stay on SR29 toward Alba · Calm</text>
-                <!-- Italian Speed Limit + Return Ready Chip -->
-                <circle cx="48" cy="296" r="22" fill="#ffffff" stroke="#c5221f" stroke-width="5" />
-                <text x="48" y="302" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="15" font-weight="700" fill="#1b1f24">70</text>
-                <rect x="86" y="278" width="194" height="36" rx="18" fill="#1a73e8" />
-                <text x="183" y="300" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#ffffff">Return leg B → A cached ✓</text>
-              </svg>
-              <div class="showcase-caption">
-                <span data-i18n="showcase_route">Torino ↔ Alba · Simplest Symmetric</span>
-                <span class="showcase-metric" data-i18n="showcase_metric">98% same road back · 0 ZTLs</span>
+            <div class="hero-stage" aria-label="Simple Driving real Android and Android Auto screenshots">
+              <button
+                type="button"
+                class="hero-car-wrap zoomable-shot"
+                data-lightbox-src="/screenshots/screen-android-auto.png"
+                data-lightbox-caption-key="shot_auto_caption"
+                aria-label="Enlarge Android Auto screenshot"
+              >
+                <div class="car-bezel">
+                  <img
+                    src="/screenshots/screen-android-auto.png"
+                    alt="Simple Driving running on Android Auto widescreen head unit"
+                    width="960"
+                    height="540"
+                    fetchpriority="high"
+                  />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                class="hero-phone-wrap zoomable-shot"
+                data-lightbox-src="/screenshots/screen-roundtrip.png"
+                data-lightbox-caption-key="shot_roundtrip_caption"
+                aria-label="Enlarge Android phone route planner screenshot"
+              >
+                <div class="phone-bezel">
+                  <img
+                    src="/screenshots/screen-roundtrip.png"
+                    alt="Simple Driving Android phone app planning Torino to Alba round-trip"
+                    width="390"
+                    height="844"
+                    fetchpriority="high"
+                  />
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <div class="container">
+            <div class="proof-strip" aria-label="Key capabilities at a glance">
+              <div class="proof-item">
+                <div class="proof-val">51</div>
+                <div class="proof-lbl" data-i18n="proof_ztl">GIS-verified ZTLs across 30 cities</div>
+              </div>
+              <div class="proof-item">
+                <div class="proof-val">A ↔ B</div>
+                <div class="proof-lbl" data-i18n="proof_sym">Outbound &amp; return planned together</div>
+              </div>
+              <div class="proof-item">
+                <div class="proof-val">3D + Auto</div>
+                <div class="proof-lbl" data-i18n="proof_auto">Phone HUD &amp; native Android Auto</div>
+              </div>
+              <div class="proof-item">
+                <div class="proof-val">0</div>
+                <div class="proof-lbl" data-i18n="proof_privacy">GPS tracks or home addresses stored</div>
               </div>
             </div>
           </div>
@@ -111,37 +129,159 @@
         <section id="features" class="section">
           <div class="container">
             <div class="section-header">
-              <h2 data-i18n="features_heading">Built for calm, predictable everyday driving</h2>
+              <h2 data-i18n="features_heading">Real screens from Northern Italy's roads</h2>
               <p data-i18n="features_sub">
-                Designed from the ground up for Northern Italy's roads, roundabouts, tunnels, and historic city centers.
+                Every route, ZTL boundary, roundabout exit, and Android Auto view below comes directly from Simple Driving's live Northern Italy routing engine. Tap any screen to inspect it full-size.
               </p>
             </div>
 
+            <div class="showcase-list">
+              <!-- Feature 01: Round-trip Planner -->
+              <article class="showcase-row">
+                <div class="showcase-copy">
+                  <div class="feature-num">01</div>
+                  <h3 data-i18n="s1_title">Simplest road out, same familiar road back</h3>
+                  <p data-i18n="s1_desc">
+                    Instead of chasing a 4-minute shortcut through narrow backroads and awkward merges, Simple Driving pairs your outbound A→B and return B→A routes into one calm, high-symmetry corridor.
+                  </p>
+                  <ul class="showcase-points">
+                    <li data-i18n="s1_p1">Side-by-side comparison of Simplest Symmetric vs. Fastest baseline with live traffic ETAs</li>
+                    <li data-i18n="s1_p2">Always-calm arterial preference — fewer sharp turns, fewer lane merges, fewer surprises</li>
+                    <li data-i18n="s1_p3">Return leg B→A is cached offline on your phone so one tap brings you home hours later</li>
+                  </ul>
+                </div>
+                <div class="showcase-media">
+                  <button
+                    type="button"
+                    class="device-card device-phone zoomable-shot"
+                    data-lightbox-src="/screenshots/screen-roundtrip.png"
+                    data-lightbox-caption-key="shot_roundtrip_caption"
+                  >
+                    <img
+                      src="/screenshots/screen-roundtrip.png"
+                      alt="Torino to Alba symmetric round-trip planner on Android"
+                      loading="lazy"
+                      width="390"
+                      height="844"
+                    />
+                  </button>
+                  <p class="media-caption" data-i18n="shot_roundtrip_caption">
+                    Torino ↔ Alba · 100% same road back, return leg cached offline
+                  </p>
+                </div>
+              </article>
+
+              <!-- Feature 02: ZTL Avoidance -->
+              <article class="showcase-row reverse">
+                <div class="showcase-copy">
+                  <div class="feature-num">02</div>
+                  <h3 data-i18n="s2_title">Time-aware Italian ZTL avoidance</h3>
+                  <p data-i18n="s2_desc">
+                    Active ZTL cameras are evaluated against your exact departure and return times in Rome local time — including weekdays, night windows, Italian public holidays, and daylight saving time.
+                  </p>
+                  <ul class="showcase-points">
+                    <li data-i18n="s2_p1">51 official municipal GIS &amp; OSM zones across 30 Northern Italy cities (Torino, Milano, Bologna, Bergamo, Verona, Padova…)</li>
+                    <li data-i18n="s2_p2">Routes automatically detour around active camera gates with 0 m intrusion</li>
+                    <li data-i18n="s2_p3">If your destination sits inside an active ZTL, routing still completes with a clear localized warning</li>
+                  </ul>
+                </div>
+                <div class="showcase-media">
+                  <button
+                    type="button"
+                    class="device-card device-phone zoomable-shot"
+                    data-lightbox-src="/screenshots/screen-ztl.png"
+                    data-lightbox-caption-key="shot_ztl_caption"
+                  >
+                    <img
+                      src="/screenshots/screen-ztl.png"
+                      alt="Torino ZTL Centrale and ZTL Romana live avoidance on weekday morning"
+                      loading="lazy"
+                      width="390"
+                      height="844"
+                    />
+                  </button>
+                  <p class="media-caption" data-i18n="shot_ztl_caption">
+                    Torino at Tue 08:30 · Official 5T ZTL Centrale &amp; Romana polygons bypassed cleanly
+                  </p>
+                </div>
+              </article>
+
+              <!-- Feature 03: 3D Turn-by-Turn HUD -->
+              <article class="showcase-row">
+                <div class="showcase-copy">
+                  <div class="feature-num">03</div>
+                  <h3 data-i18n="s3_title">Clear 3D turn-by-turn HUD &amp; autovelox alerts</h3>
+                  <p data-i18n="s3_desc">
+                    Built for glanceability at highway and city speeds: high-contrast maneuver cards, Italian roundabout exit counts, posted speed limits, and calm Italian or English voice prompts.
+                  </p>
+                  <ul class="showcase-points">
+                    <li data-i18n="s3_p1">Explicit roundabout exit badges (e.g. 2ª uscita) plus a "Then" preview for the following turn</li>
+                    <li data-i18n="s3_p2">Authentic Italian circular speed limit sign paired with live GPS speed and OSM autovelox warnings</li>
+                    <li data-i18n="s3_p3">Off-route rerouting pulls you calmly back onto your simple corridor rather than cutting through alleys</li>
+                  </ul>
+                </div>
+                <div class="showcase-media">
+                  <button
+                    type="button"
+                    class="device-card device-phone zoomable-shot"
+                    data-lightbox-src="/screenshots/screen-hud.png"
+                    data-lightbox-caption-key="shot_hud_caption"
+                  >
+                    <img
+                      src="/screenshots/screen-hud.png"
+                      alt="3D Turn-by-Turn Navigation HUD approaching Corso Unità d'Italia roundabout"
+                      loading="lazy"
+                      width="390"
+                      height="844"
+                    />
+                  </button>
+                  <p class="media-caption" data-i18n="shot_hud_caption">
+                    3D Driving HUD · Roundabout exit badge, Italian speed sign &amp; 350 m autovelox alert
+                  </p>
+                </div>
+              </article>
+
+              <!-- Feature 04: Native Android Auto -->
+              <article class="showcase-row reverse showcase-row-wide">
+                <div class="showcase-copy">
+                  <div class="feature-num">04</div>
+                  <h3 data-i18n="s4_title">Native Android Auto, designed like Google Maps</h3>
+                  <p data-i18n="s4_desc">
+                    Plug into your car or connect wirelessly: Simple Driving runs natively on your head unit with clean map pan/zoom controls, route overview, active ZTL shading, and one-tap Return Trip when parked.
+                  </p>
+                  <ul class="showcase-points">
+                    <li data-i18n="s4_p1">Clean home screen with Home, Work, Recent places, and instant Return Trip — zero clutter</li>
+                    <li data-i18n="s4_p2">Interactive MapActionStrip (Pan, Zoom +, −, Re-center) and Route Overview toggle</li>
+                    <li data-i18n="s4_p3">Compatible across Android Auto head units from Car App API 1 through 7</li>
+                  </ul>
+                </div>
+                <div class="showcase-media">
+                  <button
+                    type="button"
+                    class="device-card device-car zoomable-shot"
+                    data-lightbox-src="/screenshots/screen-android-auto.png"
+                    data-lightbox-caption-key="shot_auto_caption"
+                  >
+                    <img
+                      src="/screenshots/screen-android-auto.png"
+                      alt="Native Android Auto widescreen navigation screen with live turn guidance"
+                      loading="lazy"
+                      width="960"
+                      height="540"
+                    />
+                  </button>
+                  <p class="media-caption" data-i18n="shot_auto_caption">
+                    Android Auto · Widescreen turn card, MapActionStrip &amp; cached B→A return status
+                  </p>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <section class="section section-pillars">
+          <div class="container">
             <div class="features-grid">
-              <article class="feature-card">
-                <div class="feature-num">01</div>
-                <h3 data-i18n="f1_title">Simplest, not just fastest</h3>
-                <p data-i18n="f1_desc">Minimizes stressful merges, left turns across traffic, narrow 1-lane shortcuts, and steep hairpins while keeping travel times truthful with live traffic.</p>
-              </article>
-
-              <article class="feature-card">
-                <div class="feature-num">02</div>
-                <h3 data-i18n="f2_title">Same familiar road back</h3>
-                <p data-i18n="f2_desc">Plans outbound A→B and return B→A together as a matched pair. Hours after parking, tap one button to drive home on the exact road you already know.</p>
-              </article>
-
-              <article class="feature-card">
-                <div class="feature-num">03</div>
-                <h3 data-i18n="f3_title">Time-aware Italian ZTLs</h3>
-                <p data-i18n="f3_desc">Checks weekday, evening, holiday, and patron-saint ZTL schedules across Northern Italy for both departure and return times, warning you if your destination is inside an active zone.</p>
-              </article>
-
-              <article class="feature-card">
-                <div class="feature-num">04</div>
-                <h3 data-i18n="f4_title">Native Android Auto &amp; 3D HUD</h3>
-                <p data-i18n="f4_desc">Full turn-by-turn guidance on your car's head unit and instrument cluster, with roundabout exit numbers, speed limits, autovelox alerts, and calm Italian/English voice prompts.</p>
-              </article>
-
               <article class="feature-card">
                 <div class="feature-num">05</div>
                 <h3 data-i18n="f5_title">Tunnel &amp; valley resilience</h3>
@@ -150,8 +290,14 @@
 
               <article class="feature-card">
                 <div class="feature-num">06</div>
-                <h3 data-i18n="f6_title">Privacy-first by design</h3>
-                <p data-i18n="f6_desc">Zero ad tracking, zero raw GPS history stored on servers, and no home addresses uploaded. Saved places stay strictly on your Android device.</p>
+                <h3 data-i18n="f6_title">Live traffic, smart fallback</h3>
+                <p data-i18n="f6_desc">Uses live Google Routes traffic ETAs by default with an automatic offline GraphHopper fallback if signal drops in Alpine valleys or tunnels.</p>
+              </article>
+
+              <article class="feature-card">
+                <div class="feature-num">07</div>
+                <h3 data-i18n="f7_title">Privacy-first by design</h3>
+                <p data-i18n="f7_desc">Zero ad tracking, zero raw GPS history stored on servers, and no home addresses uploaded. Saved places stay strictly on your Android device.</p>
               </article>
             </div>
           </div>
@@ -297,7 +443,7 @@
                 <h2 data-i18n="setup_heading">Quick Start &amp; Android Auto Guide</h2>
                 <ol class="guide-steps">
                   <li data-i18n="step_1"><strong>Sign in on your phone:</strong> Open Simple Driving and log in with Google or your invited email &amp; password.</li>
-                  <li data-i18n="step_2"><strong>Plan A ↔ B together:</strong> Pick your destination and calmness preset (Calm / Balanced / Fast+Sym). Active Northern Italy ZTLs are avoided automatically for both legs.</li>
+                  <li data-i18n="step_2"><strong>Plan A ↔ B together:</strong> Pick your destination and Simple Driving automatically finds the calmest symmetric route, avoiding active Northern Italy ZTLs for both legs.</li>
                   <li data-i18n="step_3"><strong>Connect to Android Auto:</strong> Plug into your car (or connect wirelessly) — Simple Driving appears right in your car's Navigation apps with live turn cards and cluster guidance.</li>
                   <li data-i18n="step_4"><strong>Drive home on the same road:</strong> Hours after parking, tap <strong>Start Return Trip</strong> on your phone or car screen.</li>
                 </ol>
@@ -507,6 +653,14 @@
       </section>
     </main>
 
+    <div id="lightbox-modal" class="lightbox-backdrop hidden" role="dialog" aria-modal="true" aria-label="Screenshot preview">
+      <div class="lightbox-dialog">
+        <button id="lightbox-close-btn" class="lightbox-close" type="button" aria-label="Close preview">&times;</button>
+        <img id="lightbox-img" src="" alt="" />
+        <p id="lightbox-caption" class="lightbox-caption"></p>
+      </div>
+    </div>
+
     <footer class="site-footer">
       <div class="container footer-inner">
         <span>Simple Driving · Northern Italy Beta</span>
@@ -514,6 +668,6 @@
       </div>
     </footer>
 
-    <script src="/app.js?v=1"></script>
+    <script src="/app.js?v=2"></script>
   </body>
 </html>

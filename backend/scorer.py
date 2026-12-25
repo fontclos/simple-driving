@@ -232,6 +232,8 @@ def score_round_trip_pair(
         100.0 * (total_duration_s - fastest_total_duration_s) / max(fastest_total_duration_s, 1.0),
         1,
     )
+    if abs(overhead_pct) < 0.05:
+        overhead_pct = 0.0
 
     avg_simplicity = round(
         (outbound.metrics.simplicity_score + return_leg.metrics.simplicity_score) / 2.0,

@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from geocoder import reverse_geocode, search_addresses
 from models import RoundTripRequest, RoundTripResponse
-from solver import GRAPHHOPPER_URL, GraphHopperError, solve_round_trip
+from solver import GRAPHHOPPER_URL, GraphHopperError, RouteValidationError, solve_round_trip
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 SANDBOX_DIR = ROOT_DIR / "sandbox"
@@ -112,6 +112,8 @@ async def presets() -> list[dict[str, Any]]:
 async def plan_round_trip(req: RoundTripRequest) -> RoundTripResponse:
     try:
         return await solve_round_trip(req)
+    except RouteValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except GraphHopperError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except Exception as exc:

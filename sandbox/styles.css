@@ -566,7 +566,9 @@ input[type="range"] {
   background: var(--surface);
 }
 
+.sheet-pinned-top,
 .sheet-handle,
+.mobile-expanded-bar,
 .preset-mobile-strip,
 .mobile-peek-card,
 .mobile-legend-row {
@@ -1179,10 +1181,26 @@ input[type="range"] {
 
 .maplibregl-popup-content {
   border-radius: 10px !important;
-  padding: 8px 12px !important;
+  padding: 10px 34px 10px 12px !important;
   box-shadow: var(--shadow-md) !important;
   font-family: "Roboto", sans-serif !important;
-  font-size: 0.8rem !important;
+  font-size: 0.82rem !important;
+  line-height: 1.35 !important;
+  color: var(--ink) !important;
+}
+
+.maplibregl-popup-close-button {
+  width: 28px !important;
+  height: 28px !important;
+  font-size: 18px !important;
+  line-height: 28px !important;
+  color: var(--ink-secondary) !important;
+  border-radius: 0 10px 0 6px !important;
+  padding: 0 !important;
+}
+
+.maplibregl-popup-close-button:hover {
+  background: var(--surface-hover) !important;
   color: var(--ink) !important;
 }
 
@@ -1229,13 +1247,31 @@ input[type="range"] {
     font-size: 0.92rem;
   }
 
+  .icon-pill-btn {
+    min-height: 34px;
+    padding: 6px 12px;
+  }
+
   .input-box input {
-    height: 34px;
-    font-size: 0.84rem;
+    height: 38px;
+    padding-right: 36px;
+    font-size: 0.86rem;
+  }
+
+  .clear-btn {
+    width: 32px;
+    height: 32px;
+    right: 3px;
+    font-size: 1.15rem;
+  }
+
+  .swap-btn {
+    width: 38px;
+    height: 38px;
   }
 
   .rail-icons {
-    height: 58px;
+    height: 62px;
   }
 
   .action-bar {
@@ -1243,16 +1279,18 @@ input[type="range"] {
   }
 
   .mode-pill {
-    padding: 4px 9px;
-    font-size: 0.72rem;
+    min-height: 34px;
+    padding: 6px 11px;
+    font-size: 0.76rem;
   }
 
   .go-btn {
-    padding: 6px 14px;
-    font-size: 0.78rem;
+    min-height: 36px;
+    padding: 7px 16px;
+    font-size: 0.8rem;
   }
 
-  /* Clean Bottom Sheet (no broken transforms!) */
+  /* Clean Bottom Sheet with pinned non-scrolling header */
   .sheet-body {
     position: fixed;
     left: 0;
@@ -1270,10 +1308,10 @@ input[type="range"] {
 
   /* Empty state on mobile: sleek 1-row horizontal quick-pick bar at bottom */
   .sheet-body.is-empty {
-    max-height: 94px;
+    max-height: 92px;
   }
 
-  .sheet-body.is-empty .sheet-handle {
+  .sheet-body.is-empty .sheet-pinned-top {
     display: none;
   }
 
@@ -1297,31 +1335,67 @@ input[type="range"] {
     display: none;
   }
 
-  /* Active route on mobile: Peek mode shows ONLY the crisp summary card */
+  .preset-chip {
+    min-height: 36px;
+    padding: 7px 12px;
+    font-size: 0.76rem;
+  }
+
+  /* Active route on mobile: pinned top bar NEVER scrolls away */
+  .sheet-body:not(.is-empty) .sheet-pinned-top {
+    display: block;
+    flex-shrink: 0;
+    background: var(--surface);
+    border-radius: 18px 18px 0 0;
+    z-index: 3;
+  }
+
   .sheet-handle {
     display: flex;
     align-items: center;
     justify-content: center;
     width: 100%;
-    padding: 9px 0 4px;
+    padding: 10px 0 5px;
     border: none;
-    background: var(--surface);
+    background: transparent;
     cursor: pointer;
-    flex-shrink: 0;
   }
 
   .handle-bar {
-    width: 36px;
+    width: 38px;
     height: 4px;
     border-radius: 999px;
     background: #dadce0;
   }
 
-  .mobile-peek-card {
+  /* Collapsed peek state: show single route summary card */
+  .sheet-body:not(.expanded) .mobile-peek-card {
     display: block;
     padding: 2px 16px 12px;
+  }
+
+  .sheet-body:not(.expanded) .mobile-expanded-bar {
+    display: none;
+  }
+
+  /* Expanded state: show compact pinned header bar (no duplicate #1 card!) */
+  .sheet-body.expanded .mobile-peek-card {
+    display: none;
+  }
+
+  .sheet-body.expanded .mobile-expanded-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 16px 10px;
     border-bottom: 1px solid var(--divider);
-    flex-shrink: 0;
+  }
+
+  .mobile-expanded-title {
+    font-family: "Plus Jakarta Sans", "Roboto", sans-serif;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--ink);
   }
 
   .peek-footer {
@@ -1336,27 +1410,32 @@ input[type="range"] {
     border: none;
     background: var(--blue-soft);
     color: var(--blue-dark);
-    font-size: 0.74rem;
+    font-size: 0.76rem;
     font-weight: 600;
-    padding: 5px 11px;
+    min-height: 34px;
+    padding: 6px 13px;
     border-radius: 999px;
     cursor: pointer;
     white-space: nowrap;
   }
 
-  /* Hide full route details while collapsed on mobile, reveal smoothly when expanded */
-  .sheet-body:not(.expanded) .sheet-full-content {
-    display: none;
+  /* Scroll container cleanly below pinned header */
+  .results-section {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
   }
 
-  .sheet-body.expanded {
-    max-height: 66vh;
+  .sheet-body:not(.expanded) .results-section {
+    display: none !important;
   }
 
   .sheet-body.expanded .sheet-full-content {
     display: block;
-    overflow-y: auto;
     flex: 1;
+    min-height: 0;
+    overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }
 
@@ -1367,18 +1446,14 @@ input[type="range"] {
     margin-top: 10px;
     padding-top: 8px;
     border-top: 1px solid var(--divider);
-    font-size: 0.71rem;
+    font-size: 0.72rem;
     color: var(--ink-secondary);
   }
 
-  /* Position floating map controls cleanly above the mobile peek bar */
+  /* Floating controls positioned clearly ABOVE compact attribution bar */
   .map-bottom-left {
     left: 12px !important;
-    bottom: 172px;
-  }
-
-  .sheet-body.is-empty ~ .map-bottom-left {
-    bottom: 106px;
+    bottom: 136px;
   }
 
   .layers-card {
@@ -1392,15 +1467,20 @@ input[type="range"] {
 
   .map-bottom-right {
     right: 12px;
-    bottom: 172px;
+    bottom: 136px;
   }
 
   .zoom-stack {
     display: none;
   }
 
-  /* Keep MapLibre compact attribution neatly above the bottom sheet */
+  /* Compact attribution sits cleanly between bottom sheet and floating controls */
   .maplibregl-ctrl-bottom-right {
-    bottom: 112px !important;
+    bottom: 96px !important;
+    right: 8px !important;
+  }
+
+  body.has-route .maplibregl-ctrl-bottom-right {
+    bottom: 164px !important;
   }
 }

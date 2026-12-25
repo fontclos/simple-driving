@@ -23,7 +23,7 @@
       rel="stylesheet"
     />
     <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-    <link rel="stylesheet" href="styles.css?v=3" />
+    <link rel="stylesheet" href="styles.css?v=4" />
   </head>
   <body>
     <div id="app">
@@ -73,9 +73,11 @@
                   placeholder="Choose starting point, or click map"
                   autocomplete="off"
                   aria-label="Starting point"
+                  aria-autocomplete="list"
+                  aria-controls="results-origin"
                 />
                 <button id="clear-origin" class="clear-btn hidden" title="Clear start" aria-label="Clear starting point">×</button>
-                <div id="results-origin" class="autocomplete-dropdown hidden"></div>
+                <div id="results-origin" class="autocomplete-dropdown hidden" role="listbox" aria-label="Starting point suggestions"></div>
               </div>
 
               <div class="input-box">
@@ -85,9 +87,11 @@
                   placeholder="Choose destination in Piemonte"
                   autocomplete="off"
                   aria-label="Destination"
+                  aria-autocomplete="list"
+                  aria-controls="results-dest"
                 />
                 <button id="clear-dest" class="clear-btn hidden" title="Clear destination" aria-label="Clear destination">×</button>
-                <div id="results-dest" class="autocomplete-dropdown hidden"></div>
+                <div id="results-dest" class="autocomplete-dropdown hidden" role="listbox" aria-label="Destination suggestions"></div>
               </div>
             </div>
 
@@ -114,17 +118,22 @@
 
         <!-- Scrollable Results / Mobile Bottom Sheet Area -->
         <div id="sheet-body" class="sheet-body is-empty">
-          <!-- Mobile drag/tap bar -->
-          <button id="sheet-handle" class="sheet-handle" aria-label="Expand or collapse route details">
-            <span class="handle-bar"></span>
-          </button>
+          <!-- Mobile pinned top bar (never scrolls off-screen) -->
+          <div id="sheet-pinned-top" class="sheet-pinned-top">
+            <button id="sheet-handle" class="sheet-handle" aria-label="Expand or collapse route details">
+              <span class="handle-bar"></span>
+            </button>
+            <div id="mobile-expanded-bar" class="mobile-expanded-bar">
+              <span id="mobile-expanded-title" class="mobile-expanded-title">Route options</span>
+              <button id="mobile-collapse-btn" class="peek-toggle-btn">Map ▼</button>
+            </div>
+            <div id="mobile-peek-card" class="mobile-peek-card"></div>
+          </div>
 
           <!-- Empty state: Quick Piemonte examples -->
           <div id="empty-state" class="empty-state">
             <div class="section-label">Try a Piemonte round trip</div>
-            <!-- Desktop full list -->
             <div id="presets-list" class="preset-list"></div>
-            <!-- Mobile single-row horizontal chips -->
             <div id="presets-mobile-strip" class="preset-mobile-strip"></div>
           </div>
 
@@ -135,18 +144,14 @@
           </div>
 
           <!-- Route Results -->
-          <div id="results-section" class="hidden">
-            <!-- Mobile peek summary bar (always cleanly framed above bottom edge) -->
-            <div id="mobile-peek-card" class="mobile-peek-card"></div>
-
-            <!-- Full Route Cards List (Desktop always visible; Mobile visible when expanded) -->
+          <div id="results-section" class="results-section hidden">
             <div class="sheet-full-content">
               <div id="route-cards" class="route-cards" role="listbox" aria-label="Route options"></div>
 
-              <!-- Compact comparison vs fastest -->
+              <!-- Compact comparison -->
               <div class="details-block">
                 <div class="details-header">
-                  <span class="section-label">Why this route is simpler</span>
+                  <span id="details-title" class="section-label">Why this route is simpler</span>
                   <span id="compute-meta" class="meta-caption"></span>
                 </div>
                 <div id="metric-strip" class="metric-strip"></div>
@@ -270,6 +275,6 @@
       </div>
     </div>
 
-    <script src="app.js?v=3"></script>
+    <script src="app.js?v=4"></script>
   </body>
 </html>

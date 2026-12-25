@@ -183,7 +183,7 @@ async def search_addresses(
                         "lat": round(bias_lat, 4),
                         "lon": round(bias_lon, 4),
                         "bbox": PIEMONTE_BBOX,
-                        "lang": "it",
+                        "lang": "default",
                         "limit": limit,
                     },
                     headers=headers,
@@ -206,7 +206,7 @@ async def search_addresses(
                             "q": query.strip(),
                             "lat": round(bias_lat, 4),
                             "lon": round(bias_lon, 4),
-                            "lang": "it",
+                            "lang": "default",
                             "limit": limit,
                         },
                         headers=headers,
@@ -266,7 +266,7 @@ async def reverse_geocode(lat: float, lon: float) -> dict[str, Any]:
             async with httpx.AsyncClient(timeout=3.0) as client:
                 r = await client.get(
                     f"{PHOTON_URL}/reverse",
-                    params={"lat": lat, "lon": lon, "lang": "it"},
+                    params={"lat": lat, "lon": lon, "lang": "default"},
                     headers=headers,
                 )
                 r.raise_for_status()

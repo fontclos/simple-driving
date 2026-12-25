@@ -78,8 +78,11 @@ data class MainUiState(
 
 class MainViewModel(
     private val repository: TripRepository,
+    val navigationController: com.simpledriving.app.nav.NavigationController,
     sessionExpiredFlow: kotlinx.coroutines.flow.SharedFlow<Unit>,
 ) : ViewModel() {
+
+    val navigationState = navigationController.state
 
     private val _uiState = MutableStateFlow(
         MainUiState(
@@ -415,15 +418,15 @@ class MainViewModel(
     }
 
     /**
-     * Saves the selected round-trip to Room and starts background MapLibre offline corridor caching.
-     * In Phase 3 this will also launch the Foreground Turn-by-Turn Navigation Service.
+     * Saves & caches the active A<->B round-trip offline AND launches Turn-by-Turn GPS Navigation.
      */
-    fun confirmAndCacheTripForDriving() {
+    fun startOutboundNavigation(hasLocationPermission: Boolean) {
         val state = _uiState.value
         val o = state.origin ?: return
         val d = state.destination ?: return
         val resp = state.routeResponse ?: return
         val pair = state.activePair ?: return
+        val prefs = state.selectedPreset.prefs.copy(avoidZtl = state.avoidZtl)
 
         viewModelScope.launch {
             repository.saveAndCacheTrip(
@@ -433,39 +436,55 @@ class MainViewModel(
                 destination = d.latLon,
                 response = resp,
                 selectedPair = pair,
-                legState = TripLegState.READY_FOR_RETURN,
+                legState = TripLegState.DRIVING_OUTBOUND,
             )
-            _uiState.update {
-                it.copy(
-                    statusBanner = if (it.locale == "it") {
-                        "Viaggio A↔B salvato e mappa offline in cache. Pronto per il ritorno!"
-                    } else {
-                        "Round-trip A↔B saved & corridor map cached offline. Return leg ready!"
-                    }
-                )
-            }
+            navigationController.startNavigation(
+                leg = pair.outbound,
+                originLabel = o.label,
+                destLabel = d.label,
+                destination = d.latLon,
+                preferences = prefs,
+                isReturnLeg = false,
+                locale = state.locale,
+                ztlWarnings = resp.ztlWarnings,
+                hasLocationPermission = hasLocationPermission,
+            )
         }
     }
 
-    fun loadSavedReturnTrip() {
+    /**
+     * One-tap Return Trip launcher: starts Turn-by-Turn GPS Navigation on the paired B->A corridor.
+     */
+    fun startSavedReturnNavigation(hasLocationPermission: Boolean) {
         val saved = _uiState.value.savedTrip ?: return
         val decoded = repository.decodeSavedResponse(saved) ?: return
+        val pair = decoded.allDisplayPairs().firstOrNull { it.id == saved.activePairId } ?: decoded.recommended
+        val state = _uiState.value
+        val prefs = state.selectedPreset.prefs.copy(avoidZtl = state.avoidZtl)
+
         viewModelScope.launch {
             repository.markReturnTripStarted()
-            _uiState.update {
-                it.copy(
-                    origin = EndpointSelection(saved.originLabel, LatLon(saved.originLat, saved.originLon)),
-                    originQuery = saved.originLabel,
-                    destination = EndpointSelection(saved.destLabel, LatLon(saved.destLat, saved.destLon)),
-                    destQuery = saved.destLabel,
-                    routeResponse = decoded,
-                    activePairId = saved.activePairId,
-                    statusBanner = if (it.locale == "it") {
-                        "Ritorno caricato: ${saved.destLabel} → ${saved.originLabel}"
-                    } else {
-                        "Return leg loaded: ${saved.destLabel} → ${saved.originLabel}"
-                    },
-                )
+            navigationController.startNavigation(
+                leg = pair.returnLeg,
+                originLabel = saved.destLabel,
+                destLabel = saved.originLabel,
+                destination = LatLon(saved.originLat, saved.originLon),
+                preferences = prefs,
+                isReturnLeg = true,
+                locale = state.locale,
+                ztlWarnings = decoded.ztlWarnings.filter { it.leg == "return" },
+                hasLocationPermission = hasLocationPermission,
+            )
+        }
+    }
+
+    fun endNavigation() {
+        val nav = navigationController.state.value
+        val wasOutbound = !nav.isReturnLeg
+        navigationController.stopNavigation()
+        if (wasOutbound) {
+            viewModelScope.launch {
+                runCatching { repository.markReadyForReturn() }
             }
         }
     }
@@ -501,11 +520,12 @@ class MainViewModel(
 
     class Factory(
         private val repository: TripRepository,
+        private val navigationController: com.simpledriving.app.nav.NavigationController,
         private val sessionExpiredFlow: kotlinx.coroutines.flow.SharedFlow<Unit>,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return MainViewModel(repository, sessionExpiredFlow) as T
+            return MainViewModel(repository, navigationController, sessionExpiredFlow) as T
         }
     }
 }

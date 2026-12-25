@@ -18,6 +18,7 @@ import com.simpledriving.app.data.DEFAULT_MAP_STYLE_URL
 import com.simpledriving.app.data.model.RoundTripPair
 import com.simpledriving.app.data.model.RoundTripResponse
 import com.simpledriving.app.data.model.ZtlZoneItem
+import com.simpledriving.app.nav.NavigationUiState
 import com.simpledriving.app.ui.EndpointSelection
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -31,6 +32,7 @@ import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
+import org.maplibre.android.style.layers.PropertyFactory.circleOpacity
 import org.maplibre.android.style.layers.PropertyFactory.circleRadius
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
@@ -44,19 +46,24 @@ import org.maplibre.android.style.layers.PropertyFactory.lineOpacity
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.sources.GeoJsonSource
 
+private const val NIGHT_MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/dark"
+
 private const val SRC_ZTL = "sd-ztl-zones"
 private const val SRC_FASTEST = "sd-fastest"
 private const val SRC_SHARED = "sd-shared"
 private const val SRC_OUT_ONLY = "sd-out-only"
 private const val SRC_RET_ONLY = "sd-ret-only"
+private const val SRC_NAV_ACTIVE = "sd-nav-active"
 private const val SRC_PINS = "sd-pins"
+private const val SRC_NAV_PUCK = "sd-nav-puck"
 
 private const val EMPTY_FC = """{"type":"FeatureCollection","features":[]}"""
 
 /**
  * Native MapLibre Android vector map wrapped in Compose with:
  * - Northern Italy default viewport
- * - Google Maps touch behavior (non-destructive tap, long-press pin drop, pinch/rotate/tilt)
+ * - Auto Day/Night vector theme (Liberty day / Dark night & tunnels)
+ * - 3D tilted speed-adaptive follow camera during Turn-by-Turn navigation
  * - Active ZTL polygon overlay + color-coded A<->B symmetric route layers
  */
 @Composable
@@ -68,11 +75,13 @@ fun SimpleDrivingMapView(
     activePair: RoundTripPair?,
     ztlZones: List<ZtlZoneItem>,
     showZtlOverlay: Boolean,
+    navState: NavigationUiState,
     recenterTrigger: Int,
     resetNorthTrigger: Int,
     onMapLongPress: (Double, Double) -> Unit,
     onMapTap: () -> Unit,
     onBearingChanged: (Double) -> Unit,
+    onUserPanAway: () -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -82,6 +91,13 @@ fun SimpleDrivingMapView(
     }
     var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
     var styleReady by remember { mutableStateOf(false) }
+    var loadedStyleUrl by remember { mutableStateOf(DEFAULT_MAP_STYLE_URL) }
+
+    val desiredStyleUrl = if (navState.isActive && navState.isNightMode) {
+        NIGHT_MAP_STYLE_URL
+    } else {
+        DEFAULT_MAP_STYLE_URL
+    }
 
     DisposableEffect(lifecycleOwner, mapView) {
         val observer = LifecycleEventObserver { _, event ->
@@ -113,11 +129,11 @@ fun SimpleDrivingMapView(
                     isScrollGesturesEnabled = true
                     isDoubleTapGesturesEnabled = true
                     isQuickZoomGesturesEnabled = true
-                    isCompassEnabled = false // We render our own auto-hiding Material FAB
+                    isCompassEnabled = false
                     isLogoEnabled = false
                 }
                 map.cameraPosition = CameraPosition.Builder()
-                    .target(LatLng(45.15, 8.85)) // Northern Italy center
+                    .target(LatLng(45.15, 8.85))
                     .zoom(7.4)
                     .build()
 
@@ -126,8 +142,17 @@ fun SimpleDrivingMapView(
                     false
                 }
                 map.addOnMapLongClickListener { latLng ->
-                    onMapLongPress(latLng.latitude, latLng.longitude)
-                    true
+                    if (!navState.isActive) {
+                        onMapLongPress(latLng.latitude, latLng.longitude)
+                        true
+                    } else {
+                        false
+                    }
+                }
+                map.addOnCameraMoveStartedListener { reason ->
+                    if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                        onUserPanAway()
+                    }
                 }
                 map.addOnCameraMoveListener {
                     onBearingChanged(map.cameraPosition.bearing)
@@ -135,6 +160,7 @@ fun SimpleDrivingMapView(
 
                 map.setStyle(Style.Builder().fromUri(DEFAULT_MAP_STYLE_URL)) { style ->
                     ensureRouteLayers(style)
+                    loadedStyleUrl = DEFAULT_MAP_STYLE_URL
                     styleReady = true
                 }
             }
@@ -142,8 +168,33 @@ fun SimpleDrivingMapView(
         },
     )
 
-    // Update ZTL overlay & active route GeoJSON layers whenever state changes
-    LaunchedEffect(styleReady, origin, destination, response, activePair, ztlZones, showZtlOverlay) {
+    // Switch Day/Night vector style dynamically for tunnels & evening driving
+    LaunchedEffect(desiredStyleUrl, mapRef) {
+        val map = mapRef ?: return@LaunchedEffect
+        if (desiredStyleUrl != loadedStyleUrl) {
+            styleReady = false
+            map.setStyle(Style.Builder().fromUri(desiredStyleUrl)) { style ->
+                ensureRouteLayers(style)
+                loadedStyleUrl = desiredStyleUrl
+                styleReady = true
+            }
+        }
+    }
+
+    // Update GeoJSON sources for Planning mode OR Active Turn-by-Turn Navigation mode
+    LaunchedEffect(
+        styleReady,
+        origin,
+        destination,
+        response,
+        activePair,
+        ztlZones,
+        showZtlOverlay,
+        navState.isActive,
+        navState.activeLeg,
+        navState.snappedLat,
+        navState.snappedLon,
+    ) {
         val map = mapRef ?: return@LaunchedEffect
         val style = map.style ?: return@LaunchedEffect
         if (!styleReady) return@LaunchedEffect
@@ -152,32 +203,86 @@ fun SimpleDrivingMapView(
             if (showZtlOverlay) buildZtlFeatureCollectionJson(ztlZones) else EMPTY_FC
         )
 
-        val fastJson = response?.fastestBaseline?.let {
-            buildLineFeatureCollection(it.outbound.geometry.coordinates)
-        } ?: EMPTY_FC
-        style.getSourceAs<GeoJsonSource>(SRC_FASTEST)?.setGeoJson(fastJson)
+        if (navState.isActive && navState.activeLeg != null) {
+            style.getSourceAs<GeoJsonSource>(SRC_FASTEST)?.setGeoJson(EMPTY_FC)
+            style.getSourceAs<GeoJsonSource>(SRC_SHARED)?.setGeoJson(EMPTY_FC)
+            style.getSourceAs<GeoJsonSource>(SRC_OUT_ONLY)?.setGeoJson(EMPTY_FC)
+            style.getSourceAs<GeoJsonSource>(SRC_RET_ONLY)?.setGeoJson(EMPTY_FC)
+            style.getSourceAs<GeoJsonSource>(SRC_PINS)?.setGeoJson(EMPTY_FC)
+            style.getSourceAs<GeoJsonSource>(SRC_NAV_ACTIVE)?.setGeoJson(
+                buildLineFeatureCollection(navState.activeLeg.geometry.coordinates)
+            )
+            style.getSourceAs<GeoJsonSource>(SRC_NAV_PUCK)?.setGeoJson(
+                buildSinglePointJson(navState.snappedLat, navState.snappedLon)
+            )
+        } else {
+            style.getSourceAs<GeoJsonSource>(SRC_NAV_ACTIVE)?.setGeoJson(EMPTY_FC)
+            style.getSourceAs<GeoJsonSource>(SRC_NAV_PUCK)?.setGeoJson(EMPTY_FC)
 
-        val sharedJson = activePair?.sharedGeometry?.toString()
-            ?: activePair?.let { buildLineFeatureCollection(it.outbound.geometry.coordinates) }
-            ?: EMPTY_FC
-        val outOnlyJson = activePair?.outboundOnlyGeometry?.toString() ?: EMPTY_FC
-        val retOnlyJson = activePair?.returnOnlyGeometry?.toString() ?: EMPTY_FC
+            val fastJson = response?.fastestBaseline?.let {
+                buildLineFeatureCollection(it.outbound.geometry.coordinates)
+            } ?: EMPTY_FC
+            style.getSourceAs<GeoJsonSource>(SRC_FASTEST)?.setGeoJson(fastJson)
 
-        style.getSourceAs<GeoJsonSource>(SRC_SHARED)?.setGeoJson(sharedJson)
-        style.getSourceAs<GeoJsonSource>(SRC_OUT_ONLY)?.setGeoJson(outOnlyJson)
-        style.getSourceAs<GeoJsonSource>(SRC_RET_ONLY)?.setGeoJson(retOnlyJson)
-        style.getSourceAs<GeoJsonSource>(SRC_PINS)?.setGeoJson(buildPinsJson(origin, destination))
+            val sharedJson = activePair?.sharedGeometry?.toString()
+                ?: activePair?.let { buildLineFeatureCollection(it.outbound.geometry.coordinates) }
+                ?: EMPTY_FC
+            val outOnlyJson = activePair?.outboundOnlyGeometry?.toString() ?: EMPTY_FC
+            val retOnlyJson = activePair?.returnOnlyGeometry?.toString() ?: EMPTY_FC
 
-        if (activePair != null) {
-            fitRouteBounds(map, activePair)
+            style.getSourceAs<GeoJsonSource>(SRC_SHARED)?.setGeoJson(sharedJson)
+            style.getSourceAs<GeoJsonSource>(SRC_OUT_ONLY)?.setGeoJson(outOnlyJson)
+            style.getSourceAs<GeoJsonSource>(SRC_RET_ONLY)?.setGeoJson(retOnlyJson)
+            style.getSourceAs<GeoJsonSource>(SRC_PINS)?.setGeoJson(buildPinsJson(origin, destination))
+
+            if (activePair != null) {
+                fitRouteBounds(map, activePair)
+            }
         }
+    }
+
+    // 3D speed-adaptive driving follow camera during active Turn-by-Turn Navigation
+    LaunchedEffect(
+        styleReady,
+        navState.isActive,
+        navState.followCamera,
+        navState.snappedLat,
+        navState.snappedLon,
+        navState.bearingDeg,
+        navState.currentSpeedKmh,
+    ) {
+        if (!styleReady || !navState.isActive || !navState.followCamera) return@LaunchedEffect
+        val map = mapRef ?: return@LaunchedEffect
+        val zoom = when {
+            navState.currentSpeedKmh >= 95 -> 14.8
+            navState.currentSpeedKmh >= 65 -> 15.6
+            else -> 16.6
+        }
+        val cam = CameraPosition.Builder()
+            .target(LatLng(navState.snappedLat, navState.snappedLon))
+            .bearing(navState.bearingDeg)
+            .tilt(52.0)
+            .zoom(zoom)
+            .padding(0.0, 220.0, 0.0, 80.0)
+            .build()
+        map.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 500)
     }
 
     LaunchedEffect(recenterTrigger) {
         if (recenterTrigger > 0) {
             val map = mapRef ?: return@LaunchedEffect
-            val pair = activePair ?: return@LaunchedEffect
-            fitRouteBounds(map, pair)
+            if (navState.isActive) {
+                val cam = CameraPosition.Builder()
+                    .target(LatLng(navState.snappedLat, navState.snappedLon))
+                    .bearing(navState.bearingDeg)
+                    .tilt(52.0)
+                    .zoom(16.2)
+                    .build()
+                map.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 350)
+            } else {
+                val pair = activePair ?: return@LaunchedEffect
+                fitRouteBounds(map, pair)
+            }
         }
     }
 
@@ -194,7 +299,16 @@ fun SimpleDrivingMapView(
 }
 
 private fun ensureRouteLayers(style: Style) {
-    listOf(SRC_ZTL, SRC_FASTEST, SRC_SHARED, SRC_OUT_ONLY, SRC_RET_ONLY, SRC_PINS).forEach { id ->
+    listOf(
+        SRC_ZTL,
+        SRC_FASTEST,
+        SRC_SHARED,
+        SRC_OUT_ONLY,
+        SRC_RET_ONLY,
+        SRC_NAV_ACTIVE,
+        SRC_PINS,
+        SRC_NAV_PUCK,
+    ).forEach { id ->
         if (style.getSource(id) == null) {
             style.addSource(GeoJsonSource(id, EMPTY_FC))
         }
@@ -273,12 +387,55 @@ private fun ensureRouteLayers(style: Style) {
         )
     }
 
+    // Thick Google-Blue active Turn-by-Turn guidance corridor
+    if (style.getLayer("sd-nav-active-casing") == null) {
+        style.addLayer(
+            LineLayer("sd-nav-active-casing", SRC_NAV_ACTIVE).withProperties(
+                lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND),
+                lineColor(AndroidColor.parseColor("#0D47A1")),
+                lineWidth(12.0f),
+            )
+        )
+    }
+    if (style.getLayer("sd-nav-active-line") == null) {
+        style.addLayer(
+            LineLayer("sd-nav-active-line", SRC_NAV_ACTIVE).withProperties(
+                lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND),
+                lineColor(AndroidColor.parseColor("#4285F4")),
+                lineWidth(8.0f),
+            )
+        )
+    }
+
     if (style.getLayer("sd-pins-circle") == null) {
         style.addLayer(
             CircleLayer("sd-pins-circle", SRC_PINS).withProperties(
                 circleRadius(8.0f),
                 circleColor(AndroidColor.parseColor("#1A73E8")),
                 circleStrokeWidth(3.0f),
+                circleStrokeColor(AndroidColor.WHITE),
+            )
+        )
+    }
+
+    // Live Google-Blue navigation car puck + soft accuracy halo
+    if (style.getLayer("sd-nav-puck-halo") == null) {
+        style.addLayer(
+            CircleLayer("sd-nav-puck-halo", SRC_NAV_PUCK).withProperties(
+                circleRadius(20.0f),
+                circleColor(AndroidColor.parseColor("#1A73E8")),
+                circleOpacity(0.22f),
+            )
+        )
+    }
+    if (style.getLayer("sd-nav-puck-dot") == null) {
+        style.addLayer(
+            CircleLayer("sd-nav-puck-dot", SRC_NAV_PUCK).withProperties(
+                circleRadius(9.5f),
+                circleColor(AndroidColor.parseColor("#1A73E8")),
+                circleStrokeWidth(3.5f),
                 circleStrokeColor(AndroidColor.WHITE),
             )
         )
@@ -324,4 +481,8 @@ private fun buildPinsJson(origin: EndpointSelection?, dest: EndpointSelection?):
         feats += """{"type":"Feature","properties":{"kind":"dest"},"geometry":{"type":"Point","coordinates":[${dest.latLon.lon},${dest.latLon.lat}]}}"""
     }
     return """{"type":"FeatureCollection","features":[${feats.joinToString(",")}]}"""
+}
+
+private fun buildSinglePointJson(lat: Double, lon: Double): String {
+    return """{"type":"FeatureCollection","features":[{"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":[$lon,$lat]}}]}"""
 }

@@ -36,6 +36,13 @@ class AppContainer(app: Application) {
         appVersionCode = BuildConfig.VERSION_CODE,
         appVersionName = BuildConfig.VERSION_NAME,
     )
+
+    val navigationController: com.simpledriving.app.nav.NavigationController =
+        com.simpledriving.app.nav.NavigationController(
+            context = app,
+            api = api,
+            repository = repository,
+        )
 }
 
 class SimpleDrivingApp : Application() {

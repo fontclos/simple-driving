@@ -1,7 +1,12 @@
 package com.simpledriving.app.ui.planner
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -27,11 +32,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Feedback
-import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Place
@@ -74,14 +79,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.simpledriving.app.BuildConfig
 import com.simpledriving.app.data.local.TripLegState
 import com.simpledriving.app.data.model.CalmnessPreset
 import com.simpledriving.app.data.model.RoundTripPair
+import com.simpledriving.app.nav.NavigationUiState
 import com.simpledriving.app.offline.OfflineCacheStatus
 import com.simpledriving.app.ui.MainUiState
 import com.simpledriving.app.ui.MainViewModel
 import com.simpledriving.app.ui.map.SimpleDrivingMapView
+import com.simpledriving.app.ui.navigation.NavigationHudOverlay
 import com.simpledriving.app.ui.theme.AlertRed
 import com.simpledriving.app.ui.theme.AlertRedSoft
 import com.simpledriving.app.ui.theme.CalmGreen
@@ -96,6 +104,7 @@ import kotlin.math.roundToInt
 @Composable
 fun PlannerScreen(
     state: MainUiState,
+    navState: NavigationUiState,
     viewModel: MainViewModel,
 ) {
     val context = LocalContext.current
@@ -105,9 +114,43 @@ fun PlannerScreen(
     var resetNorthTrigger by remember { mutableIntStateOf(0) }
     var mapBearing by remember { mutableDoubleStateOf(0.0) }
     var showFeedbackDialog by remember { mutableStateOf(false) }
+    var pendingNavLaunch by remember { mutableStateOf<String?>(null) } // "outbound" | "return"
+
+    val permLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val hasFine = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        when (pendingNavLaunch) {
+            "outbound" -> viewModel.startOutboundNavigation(hasFine)
+            "return" -> viewModel.startSavedReturnNavigation(hasFine)
+        }
+        pendingNavLaunch = null
+    }
+
+    fun launchWithLocationPermission(mode: String) {
+        val hasFine = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasFine) {
+            if (mode == "outbound") viewModel.startOutboundNavigation(true)
+            else viewModel.startSavedReturnNavigation(true)
+        } else {
+            pendingNavLaunch = mode
+            val perms = buildList {
+                add(Manifest.permission.ACCESS_FINE_LOCATION)
+                add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }.toTypedArray()
+            permLauncher.launch(perms)
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // 1. Full-bleed MapLibre Native Northern Italy Map
+        // 1. Full-bleed MapLibre Native Northern Italy Map (2D Planner OR 3D Follow Driving)
         SimpleDrivingMapView(
             modifier = Modifier.fillMaxSize(),
             origin = state.origin,
@@ -116,12 +159,32 @@ fun PlannerScreen(
             activePair = state.activePair,
             ztlZones = state.ztlZones,
             showZtlOverlay = state.showZtlOverlay,
+            navState = navState,
             recenterTrigger = recenterTrigger,
             resetNorthTrigger = resetNorthTrigger,
             onMapLongPress = { lat, lon -> viewModel.onMapLongPress(lat, lon) },
             onMapTap = { viewModel.dismissDroppedPin() },
             onBearingChanged = { mapBearing = it },
+            onUserPanAway = {
+                if (navState.isActive && navState.followCamera) {
+                    viewModel.navigationController.setFollowCamera(false)
+                }
+            },
         )
+
+        if (navState.isActive) {
+            NavigationHudOverlay(
+                nav = navState,
+                onToggleMute = { viewModel.navigationController.toggleMute() },
+                onToggleNight = { viewModel.navigationController.toggleNightMode() },
+                onRecenter = {
+                    viewModel.navigationController.setFollowCamera(true)
+                    recenterTrigger++
+                },
+                onEndNavigation = { viewModel.endNavigation() },
+            )
+            return@Box
+        }
 
         // 2. Top Floating Directions Card + Update Banner + ZTL Alerts
         Column(
@@ -456,7 +519,7 @@ fun PlannerScreen(
                             )
                         }
                         Button(
-                            onClick = { viewModel.loadSavedReturnTrip() },
+                            onClick = { launchWithLocationPermission("return") },
                             colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = GoogleBlue),
                         ) {
                             Text(if (isIt) "Avvia Ritorno" else "Start Return", fontWeight = FontWeight.Bold)
@@ -584,12 +647,12 @@ fun PlannerScreen(
                                 modifier = Modifier.weight(1f),
                             )
                             Button(
-                                onClick = { viewModel.confirmAndCacheTripForDriving() },
+                                onClick = { launchWithLocationPermission("outbound") },
                                 shape = RoundedCornerShape(999.dp),
                             ) {
                                 Icon(Icons.Rounded.Navigation, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(if (isIt) "Salva & Prepara Guida" else "Save & Cache Trip")
+                                Text(if (isIt) "Avvia Navigazione" else "Start Navigation")
                             }
                         }
                     }

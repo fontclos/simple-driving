@@ -1,8 +1,10 @@
 package com.simpledriving.app
 
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
@@ -17,7 +19,10 @@ import com.simpledriving.app.ui.theme.SimpleDrivingTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+        )
 
         val container = (application as SimpleDrivingApp).container
 
@@ -32,6 +37,8 @@ class MainActivity : ComponentActivity() {
             val state by vm.uiState.collectAsState()
             val navState by vm.navigationState.collectAsState()
 
+            val useDarkTheme = navState.isActive && navState.isNightMode
+
             // Keep screen awake while actively driving turn-by-turn
             LaunchedEffect(navState.isActive) {
                 if (navState.isActive) {
@@ -41,7 +48,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val useDarkTheme = navState.isActive && navState.isNightMode
+            // Switch status/navigation bar icon contrast dynamically for Day vs Night driving
+            LaunchedEffect(useDarkTheme) {
+                if (useDarkTheme) {
+                    enableEdgeToEdge(
+                        statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+                        navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+                    )
+                } else {
+                    enableEdgeToEdge(
+                        statusBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+                        navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+                    )
+                }
+            }
+
             SimpleDrivingTheme(darkTheme = useDarkTheme) {
                 if (!state.isSignedIn) {
                     LoginScreen(

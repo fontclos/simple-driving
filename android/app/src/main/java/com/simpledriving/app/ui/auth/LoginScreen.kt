@@ -50,7 +50,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.simpledriving.app.BuildConfig
 import com.simpledriving.app.ui.MainUiState
@@ -146,9 +148,7 @@ fun LoginScreen(
                             scope.launch {
                                 runCatching {
                                     val cm = CredentialManager.create(context)
-                                    val googleOption = GetGoogleIdOption.Builder()
-                                        .setFilterByAuthorizedAccounts(false)
-                                        .setServerClientId(webClientId)
+                                    val googleOption = GetSignInWithGoogleOption.Builder(webClientId)
                                         .build()
                                     val req = GetCredentialRequest.Builder()
                                         .addCredentialOption(googleOption)
@@ -157,7 +157,15 @@ fun LoginScreen(
                                     val cred = GoogleIdTokenCredential.createFrom(result.credential.data)
                                     onGoogleTokenLogin(cred.idToken)
                                 }.onFailure { err ->
-                                    localError = err.message ?: "Google Sign-In canceled"
+                                    localError = when (err) {
+                                        is GetCredentialCancellationException -> null
+                                        is NoCredentialException -> if (isIt) {
+                                            "Accesso Google non configurato per questa firma APK (aggiungi Android OAuth Client ID con SHA-1 in GCP Console) oppure accedi con email e password."
+                                        } else {
+                                            "Google Sign-In needs the Android OAuth Client ID (SHA-1) registered in GCP Console, or sign in with email & password below."
+                                        }
+                                        else -> err.message ?: "Google Sign-In failed"
+                                    }
                                 }
                             }
                         },

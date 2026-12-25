@@ -1,3 +1,7 @@
+// Uses PlaceListNavigationTemplate & legacy MessageTemplate setters to stay compatible
+// with Android Auto hosts down to Car App API 1 (MapWithContentTemplate requires API 5-7).
+@file:Suppress("DEPRECATION")
+
 package com.simpledriving.app.car
 
 import android.annotation.SuppressLint

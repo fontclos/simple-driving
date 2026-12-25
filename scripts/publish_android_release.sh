@@ -40,16 +40,25 @@ APK_PATH="${ANDROID_DIR}/app/build/outputs/apk/release/app-release.apk"
 AAB_PATH="${ANDROID_DIR}/app/build/outputs/bundle/release/app-release.aab"
 SHA256="$(sha256sum "$APK_PATH" | awk '{print $1}')"
 GCS_OBJECT="simple-driving-v${APP_VERSION_NAME}-c${APP_VERSION_CODE}.apk"
+AAB_OBJECT="bundles/simple-driving-v${APP_VERSION_NAME}-c${APP_VERSION_CODE}.aab"
+
+if command -v apksigner >/dev/null 2>&1; then
+  echo "[release] Verifying APK signature..."
+  apksigner verify --print-certs "$APK_PATH"
+fi
 
 echo "[release] Built:"
 echo "  AAB (Play Internal Testing): ${AAB_PATH}"
-echo "  APK (Backup download):       ${APK_PATH}"
+echo "  APK (Direct download):       ${APK_PATH}"
 echo "  APK SHA-256:                 ${SHA256}"
 
 if [ -n "${APK_BUCKET:-}" ]; then
   echo "[release] Uploading signed APK to gs://${APK_BUCKET}/${GCS_OBJECT}..."
   gcloud storage cp "$APK_PATH" "gs://${APK_BUCKET}/${GCS_OBJECT}" \
     --content-type="application/vnd.android.package-archive"
+  echo "[release] Uploading signed AAB to gs://${APK_BUCKET}/${AAB_OBJECT}..."
+  gcloud storage cp "$AAB_PATH" "gs://${APK_BUCKET}/${AAB_OBJECT}" \
+    --content-type="application/octet-stream"
 fi
 
 if [ -n "${API_BASE_URL:-}" ] && [ -n "${ADMIN_BEARER_TOKEN:-}" ]; then

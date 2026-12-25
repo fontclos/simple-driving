@@ -1,21 +1,29 @@
 from __future__ import annotations
 
 from typing import Any
+import numpy as np
 from pyproj import Transformer
+import shapely
 from shapely.geometry import LineString, MultiLineString, Polygon, mapping
-from shapely.ops import transform
 
-# EPSG:32632 (WGS 84 / UTM zone 32N) covers all of Piemonte & Nord-Ovest Italy in meters.
-_TO_METERS = Transformer.from_crs("EPSG:4326", "EPSG:32632", always_xy=True).transform
-_TO_WGS84 = Transformer.from_crs("EPSG:32632", "EPSG:4326", always_xy=True).transform
+# EPSG:32632 (WGS 84 / UTM zone 32N) covers Northern Italy (Piemonte through Veneto/Emilia) in meters.
+_TO_METERS_T = Transformer.from_crs("EPSG:4326", "EPSG:32632", always_xy=True)
+_TO_WGS84_T = Transformer.from_crs("EPSG:32632", "EPSG:4326", always_xy=True)
+
+
+def _apply_transformer(transformer: Transformer, xy: np.ndarray) -> np.ndarray:
+    if xy.size == 0:
+        return xy
+    x, y = transformer.transform(xy[:, 0], xy[:, 1])
+    return np.column_stack((x, y))
 
 
 def _to_m(geom: Any) -> Any:
-    return transform(_TO_METERS, geom)
+    return shapely.transform(geom, lambda xy: _apply_transformer(_TO_METERS_T, xy))
 
 
 def _to_ll(geom: Any) -> Any:
-    return transform(_TO_WGS84, geom)
+    return shapely.transform(geom, lambda xy: _apply_transformer(_TO_WGS84_T, xy))
 
 
 def _extract_lines_geojson(geom_m: Any) -> dict[str, Any]:

@@ -19,7 +19,8 @@ else
 fi
 
 if [ ! -f "$OSM_PBF" ]; then
-  echo "Downloading Geofabrik Nord-Ovest (Piemonte) OSM extract..."
+  echo "Downloading Geofabrik Nord-Ovest (Piemonte/Lombardia/Liguria/VdA) OSM extract for local dev..."
+  echo "(Note: Cloud Run Docker builds merge both nord-ovest + nord-est for full Northern Italy.)"
   curl -fL --progress-bar -o "$OSM_PBF" \
     "https://download.geofabrik.de/europe/italy/nord-ovest-latest.osm.pbf"
 else

@@ -37,12 +37,15 @@ for _ in $(seq 1 300); do
   sleep 2
 done
 
-echo "Starting Simple Driving Sandbox & API on http://127.0.0.1:8000 ..."
+echo "Starting Simple Driving Portal & API on http://127.0.0.1:8000 ..."
 cd backend
 .venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000 &
 API_PID=$!
 
 echo ""
-echo "Open the interactive Piemonte sandbox at: http://localhost:8000"
+echo "Simple Driving is running:"
+echo "  Portal: http://localhost:8000"
+echo "  Admin:  http://localhost:8000/admin"
+echo "  Health: http://localhost:8000/api/health"
 echo "Press Ctrl+C to stop both services."
 wait "$API_PID"

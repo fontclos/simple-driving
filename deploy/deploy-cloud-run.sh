@@ -41,7 +41,7 @@ for SA in "$CB_SA" "$COMPUTE_SA"; do
   done
 done
 
-echo "==> Building Piemonte GraphHopper + FastAPI image in Cloud Build (~3-4 min) and deploying to Cloud Run..."
+echo "==> Building Northern Italy GraphHopper + FastAPI image in Cloud Build (~6-8 min) and deploying to Cloud Run..."
 gcloud builds submit \
   --config=cloudbuild.yaml \
   --substitutions="_REGION=${REGION},_REPO=${REPO},_SERVICE=${SERVICE}" \
@@ -50,6 +50,8 @@ gcloud builds submit \
 URL="$(gcloud run services describe "$SERVICE" --region="$REGION" --format='value(status.url)')"
 echo ""
 echo "=========================================================="
-echo "Simple Driving live demo is ready!"
-echo "Open on phone or desktop: $URL"
+echo "Simple Driving is live!"
+echo "Portal: $URL"
+echo "Admin:  $URL/admin"
+echo "Health: $URL/api/health"
 echo "=========================================================="

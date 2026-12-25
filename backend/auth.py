@@ -617,7 +617,7 @@ class UserInviteManager:
 USER_MANAGER = UserInviteManager()
 
 
-# --- Legacy GCS WhitelistStore (preserved for seamless compatibility with current sandbox UI) ---
+# --- Legacy GCS WhitelistStore (fallback for pre-invite whitelist entries) ---
 
 class WhitelistStore:
     def __init__(self) -> None:
@@ -783,10 +783,6 @@ class WhitelistStore:
 
 
 WHITELIST = WhitelistStore()
-
-
-async def fetch_google_contacts(access_token: str) -> dict[str, str]:
-    raise HTTPException(status_code=410, detail="Google Contacts sync has been replaced by Admin Invites.")
 
 
 def parse_contacts_csv(csv_text: str) -> dict[str, str]:

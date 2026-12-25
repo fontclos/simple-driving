@@ -12,7 +12,6 @@ import com.simpledriving.app.data.model.RerouteResponse
 import com.simpledriving.app.data.model.ReverseGeocodeResult
 import com.simpledriving.app.data.model.RoundTripRequest
 import com.simpledriving.app.data.model.RoundTripResponse
-import com.simpledriving.app.data.model.RoutePreset
 import com.simpledriving.app.data.model.TelemetryEventRequest
 import com.simpledriving.app.data.model.ZtlZonesResponse
 import retrofit2.Call
@@ -34,9 +33,6 @@ interface SimpleDrivingApi {
 
     @POST("api/auth/mobile/logout")
     suspend fun mobileLogout(@Body body: MobileRefreshRequest): Map<String, Boolean>
-
-    @GET("api/presets")
-    suspend fun getPresets(): List<RoutePreset>
 
     @GET("api/geocode")
     suspend fun geocode(

@@ -99,8 +99,8 @@ class CoreAndroidTests {
                 onSessionExpired = { expiredCalled = true },
             )
 
-            val presets = api.getPresets()
-            assertEquals(0, presets.size)
+            val results = api.geocode("Torino")
+            assertEquals(0, results.size)
             assertEquals("fresh-access-tok", store.accessToken())
             assertEquals("fresh-refresh-tok", store.refreshToken())
             assertEquals(false, expiredCalled)

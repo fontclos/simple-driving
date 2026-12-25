@@ -1,3 +1,7 @@
+// Uses RoutePreviewNavigationTemplate to stay compatible with Android Auto head units
+// down to Car App API 1 (MapWithContentTemplate requires Car App API 7).
+@file:Suppress("DEPRECATION")
+
 package com.simpledriving.app.car
 
 import android.annotation.SuppressLint

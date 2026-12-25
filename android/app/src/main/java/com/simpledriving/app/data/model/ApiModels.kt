@@ -217,22 +217,6 @@ data class ReverseGeocodeResult(
 )
 
 @Serializable
-data class PresetEndpoint(
-    val lat: Double,
-    val lon: Double,
-    val label: String,
-)
-
-@Serializable
-data class RoutePreset(
-    val id: String,
-    val name: String,
-    val description: String = "",
-    val origin: PresetEndpoint,
-    val destination: PresetEndpoint,
-)
-
-@Serializable
 data class ZtlZoneItem(
     val id: String,
     val city: String,

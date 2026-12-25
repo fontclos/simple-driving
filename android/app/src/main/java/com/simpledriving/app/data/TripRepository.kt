@@ -19,7 +19,6 @@ import com.simpledriving.app.data.model.RoundTripPair
 import com.simpledriving.app.data.model.RoundTripRequest
 import com.simpledriving.app.data.model.RoundTripResponse
 import com.simpledriving.app.data.model.RoutePreferences
-import com.simpledriving.app.data.model.RoutePreset
 import com.simpledriving.app.data.model.TelemetryEventRequest
 import com.simpledriving.app.data.model.ZtlZoneItem
 import com.simpledriving.app.data.network.ApiClientFactory

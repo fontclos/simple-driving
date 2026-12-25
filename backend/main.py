@@ -454,7 +454,7 @@ async def auth_logout(response: Response) -> dict[str, Any]:
     return {"authenticated": False}
 
 
-# --- Legacy Whitelist Compatibility Endpoints (for current sandbox UI until Phase 5 portal replaces /) ---
+# --- Legacy Whitelist Compatibility Endpoints (preserved for existing admin scripts/tests) ---
 
 @app.get("/api/admin/whitelist")
 async def admin_get_whitelist(_owner: AuthUser = Depends(require_owner)) -> dict[str, Any]:

@@ -27,10 +27,13 @@ from ztl import ROME_TZ, evaluate_active_ztls, is_italian_holiday, load_ztl_zone
 
 
 def test_ztl_time_and_holidays() -> None:
+    from shapely.geometry import Point
+
     zones = load_ztl_zones()
-    assert len(zones) >= 12, f"Expected >= 12 Northern Italy ZTL zones, got {len(zones)}"
-    torino_c = next(z for z in zones if z.id == "torino_ztl_centrale")
-    torino_r = next(z for z in zones if z.id == "torino_ztl_romana")
+    assert len(zones) >= 50, f"Expected >= 50 verified Northern Italy ZTL zones, got {len(zones)}"
+    by_id = {z.id: z for z in zones}
+    torino_c = by_id["torino_ztl_centrale"]
+    torino_r = by_id["torino_ztl_romana"]
 
     # Tuesday 08:30 -> Torino ZTL Centrale active
     assert torino_c.is_active_at(datetime(2026, 3, 10, 8, 30, tzinfo=ROME_TZ)) is True
@@ -47,10 +50,52 @@ def test_ztl_time_and_holidays() -> None:
     assert is_italian_holiday(datetime(2026, 4, 6, tzinfo=ROME_TZ).date()) is True
     assert torino_c.is_active_at(datetime(2026, 4, 6, 9, 0, tzinfo=ROME_TZ)) is False
 
+    # Legal perimeter avenues stay OUTSIDE Torino ZTL Centrale, Piazza Castello stays INSIDE
+    assert torino_c.polygon.contains(Point(7.6859, 45.0709)) is True
+    assert torino_c.polygon.contains(Point(7.6788, 45.0628)) is False  # Corso Vittorio Emanuele II
+    assert torino_c.polygon.contains(Point(7.6708, 45.0725)) is False  # Corso Vinzaglio
+    assert torino_c.polygon.contains(Point(7.6939, 45.0704)) is False  # Corso San Maurizio
+
     # Overnight window: Torino ZTL Romana (21:00 - 07:30)
     assert torino_r.is_active_at(datetime(2026, 3, 10, 22, 30, tzinfo=ROME_TZ)) is True
     assert torino_r.is_active_at(datetime(2026, 3, 11, 2, 0, tzinfo=ROME_TZ)) is True
     assert torino_r.is_active_at(datetime(2026, 3, 11, 12, 0, tzinfo=ROME_TZ)) is False
+
+    # Torino Strada Riservata Via Pietro Micca (07:00-20:00 daily incl. weekends)
+    micca = by_id["torino_tpl_via_micca"]
+    assert micca.is_active_at(datetime(2026, 6, 13, 14, 0, tzinfo=ROME_TZ)) is True
+    assert micca.is_active_at(datetime(2026, 6, 13, 22, 0, tzinfo=ROME_TZ)) is False
+    assert micca.polygon.contains(Point(7.678126, 45.070312)) is True  # Gate 007 - Micca
+
+    # Verona ZTL Centrale: 24/7 since Oct 28, 2024 ordinance 1486/2024 (incl. holidays)
+    assert by_id["verona_ztl_centro"].is_active_at(datetime(2026, 7, 5, 15, 0, tzinfo=ROME_TZ)) is True
+    assert by_id["verona_ztl_centro"].is_active_at(datetime(2026, 12, 25, 3, 0, tzinfo=ROME_TZ)) is True
+
+    # Bergamo Città Alta e Colli (June 21, 2026 ordinance: Sun/holidays 10:00-24:00 + summer DST Thu-Sat 21:00-01:00)
+    bg_colli = by_id["bergamo_ztl_citta_alta_colli"]
+    assert bg_colli.is_active_at(datetime(2026, 12, 25, 15, 0, tzinfo=ROME_TZ)) is True   # Christmas holiday!
+    assert bg_colli.is_active_at(datetime(2026, 6, 28, 13, 0, tzinfo=ROME_TZ)) is True   # Sunday continuous 10-24
+    assert bg_colli.is_active_at(datetime(2026, 7, 16, 22, 0, tzinfo=ROME_TZ)) is True   # Summer DST Thu 22:00
+    assert bg_colli.is_active_at(datetime(2026, 1, 15, 22, 0, tzinfo=ROME_TZ)) is False  # Winter Thu 22:00
+    assert bg_colli.is_active_at(datetime(2026, 7, 14, 15, 0, tzinfo=ROME_TZ)) is False  # Regular Tue 15:00
+
+    # Padova Zona A (Mon-Sat 08:00-23:30, Sun/Holidays 14:00-23:30) & Zona B (24/7)
+    pd_a = by_id["padova_ztl_zona_a"]
+    assert pd_a.is_active_at(datetime(2026, 6, 9, 10, 0, tzinfo=ROME_TZ)) is True
+    assert pd_a.is_active_at(datetime(2026, 12, 25, 10, 0, tzinfo=ROME_TZ)) is False  # Holiday morning open
+    assert pd_a.is_active_at(datetime(2026, 12, 25, 16, 0, tzinfo=ROME_TZ)) is True   # Holiday afternoon closed
+    assert by_id["padova_ztl_zona_b"].is_active_at(datetime(2026, 12, 25, 10, 0, tzinfo=ROME_TZ)) is True
+
+    # Bologna Piazza Maggiore is INSIDE (interior holes filled) while Viali remain OUTSIDE
+    bo = by_id["bologna_ztl_centro"]
+    assert bo.polygon.contains(Point(11.3430, 44.4937)) is True
+    assert bo.polygon.contains(Point(11.3315, 44.4998)) is False
+
+    # Alba Night ZTL (20:30-05:00) & Cuneo Night ZTL (20:30-07:00)
+    assert by_id["alba_ztl_notturna"].is_active_at(datetime(2026, 6, 9, 22, 0, tzinfo=ROME_TZ)) is True
+    assert by_id["alba_ztl_notturna"].is_active_at(datetime(2026, 6, 9, 5, 30, tzinfo=ROME_TZ)) is False
+    assert by_id["cuneo_ztl_notturna"].is_active_at(datetime(2026, 6, 9, 22, 0, tzinfo=ROME_TZ)) is True
+    assert by_id["cuneo_ztl_notturna"].is_active_at(datetime(2026, 6, 9, 14, 0, tzinfo=ROME_TZ)) is False
 
     # Destination INSIDE Torino ZTL Centrale at Tue 08:30 -> critical warning, NOT hard-blocked
     outside = LatLon(lat=45.0300, lon=7.6500)
@@ -65,7 +110,7 @@ def test_ztl_time_and_holidays() -> None:
     assert any(w.zone_id == "torino_ztl_centrale" and w.severity == "critical" for w in warns)
     assert all(f["id"] != "ztl_torino_ztl_centrale" for f in blocks)
 
-    # Transit PAST Torino ZTL Centrale (both A & B outside) at Tue 08:30 -> hard-blocked
+    # Transit PAST Torino ZTL Centrale (both A & B outside) at Tue 08:30 -> hard-blocked, distant Alba NOT included
     other_outside = LatLon(lat=45.1050, lon=7.7100)
     blocks2, names2, warns2 = evaluate_active_ztls(
         outside,
@@ -76,6 +121,7 @@ def test_ztl_time_and_holidays() -> None:
     )
     assert any(f["id"] == "ztl_torino_ztl_centrale" for f in blocks2)
     assert "Torino ZTL Centrale" in names2
+    assert not any("Alba" in n for n in names2)
     assert not warns2
 
 

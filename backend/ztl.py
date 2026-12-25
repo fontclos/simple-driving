@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -65,11 +65,27 @@ def is_italian_holiday(d: date, patron_saint: str | None = None) -> bool:
     return False
 
 
+def is_italian_dst(dt_rome: datetime) -> bool:
+    """Return True when `dt_rome` is in Italian Daylight Saving Time (ora legale, CEST)."""
+    dst = dt_rome.astimezone(ROME_TZ).dst()
+    return bool(dst and dst != timedelta(0))
+
+
 def _parse_hhmm(val: str) -> int:
     if val == "24:00":
         return 24 * 60
     hh, mm = val.split(":", 1)
     return int(hh) * 60 + int(mm)
+
+
+def _rule_matches_date_season(rule: dict[str, Any], dt_rome: datetime) -> bool:
+    """Evaluate optional seasonal / DST constraints (`dst_only`, `months`) on a rule."""
+    if rule.get("dst_only") and not is_italian_dst(dt_rome):
+        return False
+    months = rule.get("months")
+    if months and dt_rome.month not in months:
+        return False
+    return True
 
 
 @dataclass
@@ -84,49 +100,84 @@ class ZtlZone:
     description_it: str
     coords: list[list[float]]
     polygon: Polygon
+    holiday_rules: list[dict[str, Any]] = field(default_factory=list)
+    source: str = ""
 
     def is_active_at(self, dt_rome: datetime, buffer_minutes: int = 15) -> bool:
         """
         Check whether this ZTL is active at `dt_rome` (with a safety buffer of ±buffer_minutes).
-        Handles overnight windows such as 21:00 -> 07:30 cleanly.
+        Handles overnight windows (e.g. 21:00 -> 07:30), Italian public holidays + patron saint days,
+        holiday-as-Sunday overrides (`holiday_rules`), and Italian DST (*ora legale*) seasonal rules.
         """
+        dt_local = dt_rome.astimezone(ROME_TZ) if dt_rome.tzinfo is not None else dt_rome.replace(tzinfo=ROME_TZ)
         for delta_min in (-buffer_minutes, 0, buffer_minutes):
-            probe = dt_rome + timedelta(minutes=delta_min)
+            probe = dt_local + timedelta(minutes=delta_min)
             if self._is_active_instant(probe):
                 return True
         return False
 
-    def _is_active_instant(self, dt_rome: datetime) -> bool:
-        if self.suspend_on_holidays and is_italian_holiday(dt_rome.date(), self.patron_saint):
-            return False
+    def _effective_rules_for_day(self, dt_day: datetime) -> tuple[list[dict[str, Any]], bool]:
+        """Return (rules_to_evaluate, is_holiday_override) for the calendar day of `dt_day`."""
+        is_hol = is_italian_holiday(dt_day.date(), self.patron_saint)
+        if is_hol:
+            if self.suspend_on_holidays:
+                return [], True
+            if self.holiday_rules:
+                return self.holiday_rules, True
+        return self.rules, False
 
+    def _is_active_instant(self, dt_rome: datetime) -> bool:
         wd = dt_rome.weekday()  # Mon=0 .. Sun=6
-        prev_wd = (wd - 1) % 7
-        prev_date = (dt_rome - timedelta(days=1)).date()
         minute_of_day = dt_rome.hour * 60 + dt_rome.minute
 
-        for rule in self.rules:
-            days = rule.get("days", [])
+        # 1. Check rules starting on TODAY
+        today_rules, today_is_hol_override = self._effective_rules_for_day(dt_rome)
+        for rule in today_rules:
+            if not _rule_matches_date_season(rule, dt_rome):
+                continue
+            days = rule.get("days")
+            day_ok = today_is_hol_override if (days is None) else (wd in days)
+            if not day_ok:
+                continue
+
             start_m = _parse_hhmm(rule["start"])
             end_m = _parse_hhmm(rule["end"])
-
             if start_m == 0 and end_m == 24 * 60:
-                if wd in days:
-                    return True
-            elif start_m < end_m:
-                if wd in days and start_m <= minute_of_day < end_m:
+                return True
+            if start_m < end_m:
+                if start_m <= minute_of_day < end_m:
                     return True
             else:
-                # Overnight window (e.g., 21:00 -> 07:30)
-                if wd in days and minute_of_day >= start_m:
+                # Overnight window starting today (e.g. 21:00 -> 01:00 or 21:00 -> 07:30)
+                if minute_of_day >= start_m:
                     return True
-                if prev_wd in days and minute_of_day < end_m:
-                    if not (self.suspend_on_holidays and is_italian_holiday(prev_date, self.patron_saint)):
-                        return True
+
+        # 2. Check overnight windows spilling in from YESTERDAY (00:00 -> end_m)
+        prev_dt = dt_rome - timedelta(days=1)
+        prev_wd = prev_dt.weekday()
+        prev_rules, prev_is_hol_override = self._effective_rules_for_day(prev_dt)
+        for rule in prev_rules:
+            if not _rule_matches_date_season(rule, prev_dt):
+                continue
+            days = rule.get("days")
+            prev_day_ok = prev_is_hol_override if (days is None) else (prev_wd in days)
+            if not prev_day_ok:
+                continue
+
+            start_m = _parse_hhmm(rule["start"])
+            end_m = _parse_hhmm(rule["end"])
+            if start_m > end_m and minute_of_day < end_m:
+                return True
+
         return False
 
 
 _CACHED_ZONES: list[ZtlZone] | None = None
+
+
+def clear_ztl_cache() -> None:
+    global _CACHED_ZONES
+    _CACHED_ZONES = None
 
 
 def load_ztl_zones(path: Path = DEFAULT_ZTL_PATH) -> list[ZtlZone]:
@@ -146,6 +197,10 @@ def load_ztl_zones(path: Path = DEFAULT_ZTL_PATH) -> list[ZtlZone]:
         poly = Polygon(coords)
         if not poly.is_valid:
             poly = poly.buffer(0)
+            if poly.geom_type == "MultiPolygon":
+                poly = max(poly.geoms, key=lambda g: g.area)
+        if poly.is_empty:
+            continue
         zones.append(
             ZtlZone(
                 id=str(item["id"]),
@@ -154,10 +209,12 @@ def load_ztl_zones(path: Path = DEFAULT_ZTL_PATH) -> list[ZtlZone]:
                 patron_saint=item.get("patron_saint"),
                 suspend_on_holidays=bool(item.get("suspend_on_holidays", False)),
                 rules=list(item.get("rules", [])),
+                holiday_rules=list(item.get("holiday_rules", [])),
                 description_en=str(item.get("description_en", "")),
                 description_it=str(item.get("description_it", "")),
                 coords=coords,
                 polygon=poly,
+                source=str(item.get("source", "")),
             )
         )
 
@@ -201,11 +258,15 @@ def evaluate_active_ztls(
     pt_a = Point(origin.lon, origin.lat)
     pt_b = Point(destination.lon, destination.lat)
 
-    # Bounding box filter (~0.6 deg padding) so GraphHopper only receives nearby active ZTL polygons
-    min_lon = min(origin.lon, destination.lon) - 0.6
-    max_lon = max(origin.lon, destination.lon) + 0.6
-    min_lat = min(origin.lat, destination.lat) - 0.6
-    max_lat = max(origin.lat, destination.lat) + 0.6
+    # Dynamic corridor bounding box filter (~6.5km for urban trips up to ~35km for intercity highway trips)
+    span_lon = abs(origin.lon - destination.lon)
+    span_lat = abs(origin.lat - destination.lat)
+    pad_lon = min(0.35, max(0.06, span_lon * 0.45))
+    pad_lat = min(0.35, max(0.06, span_lat * 0.45))
+    min_lon = min(origin.lon, destination.lon) - pad_lon
+    max_lon = max(origin.lon, destination.lon) + pad_lon
+    min_lat = min(origin.lat, destination.lat) - pad_lat
+    max_lat = max(origin.lat, destination.lat) + pad_lat
 
     block_features: list[dict[str, Any]] = []
     blocked_names: list[str] = []

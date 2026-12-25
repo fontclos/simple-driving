@@ -25,6 +25,7 @@ class RoundTripRequest(BaseModel):
     destination: LatLon
     preferences: RoutePreferences = Field(default_factory=RoutePreferences)
     include_alternatives: bool = True
+    include_traffic: bool = True
 
 
 class ManeuverItem(BaseModel):
@@ -68,6 +69,34 @@ class SymmetryMetrics(BaseModel):
     symmetry_score: float
 
 
+class TrafficLegEstimate(BaseModel):
+    duration_s: float
+    static_duration_s: float
+    delay_s: float
+    distance_m: float
+    congestion_level: str = "light"  # "light" | "moderate" | "heavy"
+    matched_corridor: bool = True
+
+
+class LiveTrafficComparison(BaseModel):
+    provider: str = "google_routes"
+    fetched_at_utc: str
+    cached: bool = False
+    fastest_outbound: TrafficLegEstimate
+    fastest_return: TrafficLegEstimate
+    fastest_total_s: float
+    fastest_static_total_s: float
+    fastest_delay_s: float
+    fastest_congestion: str = "light"
+    recommended_outbound: TrafficLegEstimate | None = None
+    recommended_return: TrafficLegEstimate | None = None
+    recommended_total_s: float | None = None
+    recommended_delay_s: float | None = None
+    recommended_congestion: str | None = None
+    diff_vs_fastest_s: float | None = None
+    summary_text: str = ""
+
+
 class RoundTripPair(BaseModel):
     id: str
     strategy_label: str
@@ -90,3 +119,5 @@ class RoundTripResponse(BaseModel):
     alternatives: list[RoundTripPair]
     compute_time_ms: int
     evaluated_pairs: int
+    cached: bool = False
+    traffic: LiveTrafficComparison | None = None

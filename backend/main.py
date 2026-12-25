@@ -11,7 +11,14 @@ from fastapi.staticfiles import StaticFiles
 
 from geocoder import reverse_geocode, search_addresses
 from models import RoundTripRequest, RoundTripResponse
-from solver import GRAPHHOPPER_URL, GraphHopperError, RouteValidationError, solve_round_trip
+from solver import (
+    GRAPHHOPPER_URL,
+    ROUTE_CACHE,
+    GraphHopperError,
+    RouteValidationError,
+    solve_round_trip,
+)
+from traffic import TRAFFIC_CACHE, is_traffic_enabled
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 SANDBOX_DIR = ROOT_DIR / "sandbox"
@@ -86,6 +93,11 @@ PIEMONTE_PRESETS = [
 
 @app.get("/api/health")
 async def health() -> dict[str, Any]:
+    traffic_status = "enabled" if is_traffic_enabled() else "disabled"
+    cache_stats = {
+        "routes": ROUTE_CACHE.stats(),
+        "traffic": TRAFFIC_CACHE.stats(),
+    }
     try:
         async with httpx.AsyncClient(timeout=4.0) as client:
             r = await client.get(f"{GRAPHHOPPER_URL}/info")
@@ -94,13 +106,20 @@ async def health() -> dict[str, Any]:
                 return {
                     "status": "ok",
                     "graphhopper": "ready",
+                    "live_traffic": traffic_status,
+                    "cache": cache_stats,
                     "bbox": info.get("bbox"),
                     "version": info.get("version"),
                     "profiles": [p.get("name") for p in info.get("profiles", [])],
                 }
     except Exception as exc:
-        return {"status": "degraded", "graphhopper": "unavailable", "error": str(exc)}
-    return {"status": "degraded", "graphhopper": "not_ready"}
+        return {
+            "status": "degraded",
+            "graphhopper": "unavailable",
+            "live_traffic": traffic_status,
+            "error": str(exc),
+        }
+    return {"status": "degraded", "graphhopper": "not_ready", "live_traffic": traffic_status}
 
 
 @app.get("/api/presets")
@@ -135,6 +154,7 @@ async def plan_round_trip_get(
     max_detour_pct: float = Query(35.0, ge=5.0, le=150.0),
     corridor_radius_m: float = Query(80.0, ge=30.0, le=250.0),
     include_alternatives: bool = Query(True),
+    include_traffic: bool = Query(True),
 ) -> RoundTripResponse:
     from models import LatLon, RoutePreferences
 
@@ -152,6 +172,7 @@ async def plan_round_trip_get(
             corridor_radius_m=corridor_radius_m,
         ),
         include_alternatives=include_alternatives,
+        include_traffic=include_traffic,
     )
     return await plan_round_trip(req)
 

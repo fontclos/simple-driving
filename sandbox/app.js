@@ -292,6 +292,10 @@ function clearMapRoutes() {
   $("results-section").classList.add("hidden");
   $("mobile-peek-card").classList.add("hidden");
   $("mobile-peek-card").innerHTML = "";
+  if ($("traffic-block")) {
+    $("traffic-block").classList.add("hidden");
+    $("traffic-block").innerHTML = "";
+  }
   $("corridor-legend").classList.add("hidden");
   $("empty-state").classList.remove("hidden");
   $("sheet-body").classList.add("is-empty");
@@ -737,6 +741,7 @@ async function planRoundTrip() {
       max_detour_pct: String(prefs.max_detour_pct),
       corridor_radius_m: String(prefs.corridor_radius_m),
       include_alternatives: "true",
+      include_traffic: $("toggle-traffic") && $("toggle-traffic").checked ? "true" : "false",
     });
     const res = await fetch(`/api/roundtrip?${qs.toString()}`, { signal: controller.signal });
     if (!res.ok) {
@@ -784,8 +789,24 @@ function getActivePair() {
   return all.find((p) => p.id === state.activePairId) || all[0];
 }
 
+function getTrafficPairLabels(outEst, retEst) {
+  const outMin = Math.max(1, Math.round(outEst.duration_s / 60));
+  const retMin = Math.max(1, Math.round(retEst.duration_s / 60));
+  const totalTxt = fmtMins(outMin + retMin);
+  const splitTxt = outMin === retMin ? `${fmtMins(outMin)} each way` : `${outMin}m out · ${retMin}m back`;
+  return { totalTxt, splitTxt, outMin, retMin };
+}
+
+function congestionBadgeText(level, delayS) {
+  const dMin = Math.round((delayS || 0) / 60);
+  if (level === "heavy") return dMin >= 2 ? `Heavy traffic (+${dMin}m)` : "Heavy traffic";
+  if (level === "moderate") return dMin >= 2 ? `Moderate (+${dMin}m)` : "Moderate traffic";
+  return "Light traffic";
+}
+
 function buildPairBadges(pair, resp) {
   const isFast = pair.id === resp.fastest_baseline.id;
+  const isRec = pair.id === resp.recommended.id;
   const ro = pair.outbound.metrics;
   const rr = pair.return_leg.metrics;
   const avgHw = Math.round((ro.highway_pct + rr.highway_pct) / 2);
@@ -793,7 +814,7 @@ function buildPairBadges(pair, resp) {
   const symPct = Math.round(pair.symmetry.spatial_overlap_pct);
 
   const badges = [];
-  if (!isFast && pair.id === resp.recommended.id) {
+  if (!isFast && isRec) {
     badges.push(`<span class="rc-badge rc-badge-green">Simplest</span>`);
   } else if (isFast) {
     badges.push(`<span class="rc-badge rc-badge-neutral">Fastest</span>`);
@@ -801,6 +822,25 @@ function buildPairBadges(pair, resp) {
   badges.push(
     `<span class="rc-badge ${symPct >= 90 ? "rc-badge-blue" : "rc-badge-amber"}">${symPct}% same back</span>`
   );
+
+  // Live traffic pill on Simplest & Fastest cards when Google Routes data is available
+  const tr = resp.traffic;
+  if (tr) {
+    if (isRec && tr.recommended_outbound && tr.recommended_return) {
+      const t = getTrafficPairLabels(tr.recommended_outbound, tr.recommended_return);
+      const cong = tr.recommended_congestion || "light";
+      badges.push(
+        `<span class="rc-badge rc-badge-traffic-${cong}"><i class="traffic-dot"></i>${t.totalTxt} live</span>`
+      );
+    } else if (isFast && tr.fastest_outbound && tr.fastest_return) {
+      const t = getTrafficPairLabels(tr.fastest_outbound, tr.fastest_return);
+      const cong = tr.fastest_congestion || "light";
+      badges.push(
+        `<span class="rc-badge rc-badge-traffic-${cong}"><i class="traffic-dot"></i>${t.totalTxt} live</span>`
+      );
+    }
+  }
+
   if (avgHw === 0) {
     badges.push(`<span class="rc-badge rc-badge-green">No highways</span>`);
   } else if (avgHw >= 40) {
@@ -808,6 +848,67 @@ function buildPairBadges(pair, resp) {
   }
   badges.push(`<span class="rc-badge rc-badge-neutral">${lefts} left turns</span>`);
   return badges.join("");
+}
+
+function renderTrafficBlock(resp, active) {
+  const el = $("traffic-block");
+  if (!el) return;
+  const tr = resp.traffic;
+  if (!tr || !tr.fastest_outbound || !tr.fastest_return) {
+    el.classList.add("hidden");
+    el.innerHTML = "";
+    return;
+  }
+
+  const fast = resp.fastest_baseline;
+  const rec = resp.recommended;
+  const fastT = getTrafficPairLabels(tr.fastest_outbound, tr.fastest_return);
+  const hasRec = Boolean(tr.recommended_outbound && tr.recommended_return);
+  const recT = hasRec ? getTrafficPairLabels(tr.recommended_outbound, tr.recommended_return) : null;
+
+  const worstCong =
+    tr.fastest_congestion === "heavy" || tr.recommended_congestion === "heavy"
+      ? "heavy"
+      : tr.fastest_congestion === "moderate" || tr.recommended_congestion === "moderate"
+      ? "moderate"
+      : "light";
+  const maxDelay = Math.max(tr.fastest_delay_s || 0, tr.recommended_delay_s || 0);
+  const isWin = tr.diff_vs_fastest_s != null && tr.diff_vs_fastest_s <= 60;
+
+  el.innerHTML = `
+    <div class="traffic-head">
+      <span class="traffic-label">
+        <i class="traffic-live-dot ${worstCong}"></i>
+        Live traffic · Google
+      </span>
+      <span class="rc-badge rc-badge-traffic-${worstCong}">${escapeHtml(congestionBadgeText(worstCong, maxDelay))}</span>
+    </div>
+    <div class="traffic-grid">
+      <button id="traffic-pick-rec" type="button" class="traffic-pill-card ${active.id === rec.id ? "active" : ""}">
+        <span class="tp-title">Simplest (live)</span>
+        <span class="tp-time ${tr.recommended_congestion || "light"}">${recT ? recT.totalTxt : "—"}</span>
+        <span class="tp-split">${recT ? recT.splitTxt : "Not available"}</span>
+      </button>
+      <button id="traffic-pick-fast" type="button" class="traffic-pill-card ${active.id === fast.id && rec.id !== fast.id ? "active" : ""}">
+        <span class="tp-title">Fastest (live)</span>
+        <span class="tp-time ${tr.fastest_congestion || "light"}">${fastT.totalTxt}</span>
+        <span class="tp-split">${fastT.splitTxt}</span>
+      </button>
+    </div>
+    <div class="traffic-summary ${isWin ? "traffic-win" : ""}">${escapeHtml(tr.summary_text || "")}</div>
+  `;
+  el.classList.remove("hidden");
+
+  $("traffic-pick-rec").addEventListener("click", () => {
+    closeStepPopup();
+    state.activePairId = rec.id;
+    renderResults(false);
+  });
+  $("traffic-pick-fast").addEventListener("click", () => {
+    closeStepPopup();
+    state.activePairId = fast.id;
+    renderResults(false);
+  });
 }
 
 function renderResults(shouldFit = true) {
@@ -820,13 +921,20 @@ function renderResults(shouldFit = true) {
   $("corridor-legend").classList.remove("hidden");
   $("sheet-body").classList.remove("is-empty");
   syncMobileControlOffsets();
-  $("compute-meta").textContent = `${resp.evaluated_pairs} pairs · ${resp.compute_time_ms} ms`;
+  const timeFmt =
+    resp.compute_time_ms >= 1000
+      ? `${(resp.compute_time_ms / 1000).toFixed(1)} s`
+      : `${resp.compute_time_ms} ms`;
+  $("compute-meta").textContent = `${resp.evaluated_pairs} pairs · ${timeFmt}${resp.cached ? " · cached" : ""}`;
 
   const allPairs = getAllPairs();
   const fast = resp.fastest_baseline;
   const rec = resp.recommended;
   const active = getActivePair();
   const actTimes = getPairTimeLabels(active);
+
+  // Live traffic comparison block (shown when Google Routes API returned data)
+  renderTrafficBlock(resp, active);
 
   // Mobile expanded pinned bar title
   $("mobile-expanded-title").textContent = `${allPairs.length} route option${allPairs.length === 1 ? "" : "s"}`;
@@ -1152,9 +1260,16 @@ async function bootstrap() {
       fetch("/api/presets"),
     ]);
     const health = await healthRes.json();
+    const trafficEnabled = health.live_traffic === "enabled";
+    if ($("traffic-toggle-row")) {
+      $("traffic-toggle-row").classList.toggle("hidden", !trafficEnabled);
+      if ($("toggle-traffic") && !trafficEnabled) $("toggle-traffic").checked = false;
+    }
     if (health.graphhopper === "ready") {
       dot.className = "status-dot status-ready";
-      dot.title = `GraphHopper ${health.version || "11"} ready (Piemonte / Nord-Ovest)`;
+      dot.title = `GraphHopper ${health.version || "11"} ready (Piemonte)${
+        trafficEnabled ? " · Live traffic enabled" : ""
+      }`;
     } else {
       dot.className = "status-dot status-error";
       dot.title = "Routing engine starting…";

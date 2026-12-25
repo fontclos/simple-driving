@@ -4,6 +4,7 @@ substitutions:
   _REGION: europe-west8
   _REPO: simple-driving
   _SERVICE: simple-driving
+  _ROUTES_SECRET: ""
 
 options:
   machineType: E2_HIGHCPU_8
@@ -21,20 +22,25 @@ steps:
         docker push "$$IMG"
 
   - name: gcr.io/google.com/cloudsdktool/cloud-sdk
-    entrypoint: gcloud
+    entrypoint: bash
     args:
-      - run
-      - deploy
-      - "${_SERVICE}"
-      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:latest
-      - --region=${_REGION}
-      - --platform=managed
-      - --memory=4Gi
-      - --cpu=2
-      - --timeout=60
-      - --min-instances=0
-      - --max-instances=2
-      - --allow-unauthenticated
+      - -c
+      - |
+        SECRET_FLAG=""
+        if [ -n "${_ROUTES_SECRET}" ]; then
+          SECRET_FLAG="--set-secrets=GOOGLE_ROUTES_API_KEY=${_ROUTES_SECRET}:latest"
+        fi
+        gcloud run deploy "${_SERVICE}" \
+          --image="${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:latest" \
+          --region="${_REGION}" \
+          --platform=managed \
+          --memory=4Gi \
+          --cpu=4 \
+          --timeout=60 \
+          --min-instances=0 \
+          --max-instances=2 \
+          --allow-unauthenticated \
+          $$SECRET_FLAG
 
 images:
   - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:latest"

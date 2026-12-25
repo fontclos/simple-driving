@@ -82,7 +82,16 @@ def test_leg_and_pair_scoring():
     assert pair.combined_score > 80.0
 
 
+from cache import TTLCache
 from geocoder import format_nominatim_row, format_photon_feature
+from models import LatLon, RoundTripRequest
+from solver import _build_route_cache_key
+from traffic import (
+    _build_summary,
+    _classify_congestion,
+    _parse_duration_s,
+    sample_via_points,
+)
 
 
 def test_geocoder_formatting():
@@ -114,9 +123,62 @@ def test_geocoder_formatting():
     assert n["short_label"] == "Piazza Michele Ferrero, Alba"
 
 
+def test_ttl_cache_and_quantization():
+    cache: TTLCache[str] = TTLCache(max_size=2, ttl_s=60.0)
+    assert cache.get("missing") is None
+    cache.set("a", "1")
+    cache.set("b", "2")
+    assert cache.get("a") == "1"  # promotes 'a' to MRU
+    cache.set("c", "3")  # evicts 'b'
+    assert cache.get("b") is None
+    assert cache.get("a") == "1"
+    assert cache.get("c") == "3"
+    stats = cache.stats()
+    assert stats["size"] == 2
+    assert stats["hits"] == 3
+
+    # Tiny ~2m GPS jitter produces identical cache key
+    r1 = RoundTripRequest(origin=LatLon(lat=45.07031, lon=7.68691), destination=LatLon(lat=44.70091, lon=8.03571))
+    r2 = RoundTripRequest(origin=LatLon(lat=45.07034, lon=7.68694), destination=LatLon(lat=44.70093, lon=8.03572))
+    assert _build_route_cache_key(r1) == _build_route_cache_key(r2)
+
+
+def test_traffic_helpers_and_long_corridor():
+    assert _parse_duration_s("3486s") == 3486.0
+    assert _parse_duration_s("0s") == 0.0
+    assert _parse_duration_s(None) == 0.0
+
+    assert _classify_congestion(3600.0, 3500.0) == "light"
+    assert _classify_congestion(4000.0, 3500.0) == "moderate"
+    assert _classify_congestion(4600.0, 3500.0) == "heavy"
+
+    # Synthetic ~150 km gently curving intercity corridor across Piemonte
+    import math
+    long_coords = [
+        [7.5 + i * 0.005, 44.4 + i * 0.005 + 0.015 * math.sin(i / 12.0)]
+        for i in range(240)
+    ]
+    via = sample_via_points(long_coords, max_points=4)
+    assert len(via) == 4
+
+    fc = build_corridor_feature_collection(long_coords, radius_m=80.0)
+    assert fc is not None
+    verts = fc["features"][0]["geometry"]["coordinates"][0]
+    assert len(verts) < 250, f"Expected compact long-route corridor polygon, got {len(verts)} verts"
+
+    diff_pos, msg_pos = _build_summary(3600.0, 3000.0, False)
+    assert diff_pos == 600.0 and "+10 min" in msg_pos
+    diff_neg, msg_neg = _build_summary(2700.0, 3000.0, False)
+    assert diff_neg == -300.0 and "5 min faster" in msg_neg
+    diff_eq, msg_eq = _build_summary(3000.0, 3000.0, True)
+    assert diff_eq == 0.0 and "matches fastest" in msg_eq
+
+
 if __name__ == "__main__":
     test_corridor_and_symmetry()
     test_custom_model_structure()
     test_leg_and_pair_scoring()
     test_geocoder_formatting()
+    test_ttl_cache_and_quantization()
+    test_traffic_helpers_and_long_corridor()
     print("All backend unit tests passed!")

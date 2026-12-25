@@ -55,7 +55,7 @@ class _WeeklyBudgetTracker:
         self._local_ts: deque[float] = deque()
         self._mon_base_count = 0
         self._calls_since_sync = 0
-        self._last_sync_mono = 0.0
+        self._last_sync_mono: float | None = None
         self._sync_in_progress = False
         self._project_id: str | None = os.environ.get("GOOGLE_CLOUD_PROJECT") or None
 
@@ -97,7 +97,9 @@ class _WeeklyBudgetTracker:
         """Refresh authoritative 7-day count from Cloud Monitoring every 3 minutes when on GCP."""
         now_mono = time.monotonic()
         with self._lock:
-            if self._sync_in_progress or (now_mono - self._last_sync_mono) < _MONITORING_SYNC_INTERVAL_S:
+            if self._sync_in_progress:
+                return
+            if self._last_sync_mono is not None and (now_mono - self._last_sync_mono) < _MONITORING_SYNC_INTERVAL_S:
                 return
             self._sync_in_progress = True
 

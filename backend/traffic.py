@@ -516,6 +516,23 @@ async def enrich_response_with_live_traffic(
             )
 
     client = _get_traffic_client()
+
+    # Apply live admin overrides (pause toggle + dynamic weekly cap from Firestore settings/runtime)
+    try:
+        from telemetry import get_runtime_settings
+
+        rt_settings = await get_runtime_settings()
+        WEEKLY_BUDGET.cap = int(rt_settings.get("weekly_traffic_cap", WEEKLY_ROUTES_CAP))
+        if rt_settings.get("traffic_paused"):
+            return resp.model_copy(
+                update={
+                    "traffic_status": "paused",
+                    "traffic_notice": "Live traffic is temporarily paused by the administrator — showing estimated road times.",
+                }
+            )
+    except Exception:
+        pass
+
     await WEEKLY_BUDGET.maybe_sync_cloud_monitoring(client)
 
     # Deduplicate displayed pairs by id so we never query the same pair twice

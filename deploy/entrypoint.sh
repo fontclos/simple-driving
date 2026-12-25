@@ -3,9 +3,10 @@ set -euo pipefail
 
 GH_JAR="/app/routing/data/graphhopper-web-11.1.jar"
 PORT="${PORT:-8080}"
+GH_XMX="${GH_XMX:-5200m}"
 
-echo "[entrypoint] Starting GraphHopper 11.1 from pre-built Piemonte graph-cache..."
-java -Xmx2200m -Xms512m -jar "$GH_JAR" server /app/routing/config.yml &
+echo "[entrypoint] Starting GraphHopper 11.1 from pre-built Northern Italy graph-cache (-Xmx${GH_XMX})..."
+java -Xmx"${GH_XMX}" -Xms1024m -jar "$GH_JAR" server /app/routing/config.yml &
 GH_PID=$!
 
 cleanup() {
@@ -13,7 +14,7 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-for i in $(seq 1 60); do
+for i in $(seq 1 90); do
   if curl -sf http://127.0.0.1:8989/info >/dev/null 2>&1; then
     echo "[entrypoint] GraphHopper ready after ${i}s"
     break
@@ -25,6 +26,6 @@ for i in $(seq 1 60); do
   sleep 1
 done
 
-echo "[entrypoint] Starting FastAPI & MapLibre Demo on port ${PORT}..."
+echo "[entrypoint] Starting Simple Driving FastAPI server on port ${PORT}..."
 cd /app/backend
 exec /app/backend/.venv/bin/uvicorn main:app --host 0.0.0.0 --port "$PORT"

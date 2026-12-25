@@ -11,6 +11,7 @@ from models import (
     RoundTripPair,
     SymmetryMetrics,
 )
+from cameras import find_cameras_along_route
 from geometry_utils import compute_spatial_symmetry
 
 HIGHWAY_CLASSES = {"motorway", "trunk"}
@@ -49,7 +50,7 @@ def _span_length(cum: list[float], start_idx: int, end_idx: int) -> float:
 
 
 def parse_and_score_leg(gh_path: dict[str, Any], prefs: RoutePreferences) -> LegRoute:
-    """Convert a GraphHopper path object into a scored LegRoute."""
+    """Convert a GraphHopper path object into a scored LegRoute with speed limits and cameras."""
     points = gh_path.get("points", {})
     coords: list[list[float]] = points.get("coordinates", [])
     cum = _cumulative_distances(coords)
@@ -70,6 +71,8 @@ def parse_and_score_leg(gh_path: dict[str, Any], prefs: RoutePreferences) -> Leg
         pt_idx = interval[0] if interval else 0
         lat = coords[pt_idx][1] if 0 <= pt_idx < len(coords) else None
         lon = coords[pt_idx][0] if 0 <= pt_idx < len(coords) else None
+        exit_num_raw = ins.get("exit_number")
+        exit_number = int(exit_num_raw) if exit_num_raw is not None else None
 
         maneuvers.append(
             ManeuverItem(
@@ -80,6 +83,8 @@ def parse_and_score_leg(gh_path: dict[str, Any], prefs: RoutePreferences) -> Leg
                 street_name=str(ins.get("street_name", "") or ""),
                 lat=lat,
                 lon=lon,
+                exit_number=exit_number,
+                interval=[int(interval[0]), int(interval[1])] if len(interval) >= 2 else None,
             )
         )
 
@@ -133,6 +138,18 @@ def parse_and_score_leg(gh_path: dict[str, Any], prefs: RoutePreferences) -> Leg
         curv_len += seg_len
     avg_curvature = round(curv_sum / curv_len, 3) if curv_len > 0 else 0.96
 
+    # Compact per-segment speed limits ([start_idx, end_idx, kmh]) for offline Android HUD
+    speed_limits: list[list[Any]] = []
+    for seg in details.get("max_speed", []):
+        if len(seg) < 3 or seg[2] is None:
+            continue
+        try:
+            spd = int(round(float(seg[2])))
+            if 10 <= spd <= 150:
+                speed_limits.append([int(seg[0]), int(seg[1]), spd])
+        except (TypeError, ValueError):
+            continue
+
     # Named roads weighted by length
     road_lengths: dict[str, float] = {}
     for seg in details.get("street_name", []):
@@ -160,7 +177,7 @@ def parse_and_score_leg(gh_path: dict[str, Any], prefs: RoutePreferences) -> Leg
     p_hw = min(26.0, 0.32 * highway_pct) * prefs.avoid_highways
     p_back = min(24.0, 0.42 * backroad_pct) * prefs.avoid_backroads
     p_switch = min(10.0, 0.55 * road_class_switches) * (0.40 + 0.60 * prefs.avoid_turns)
-    p_curv = min(12.0, max(0.0, 0.95 - avg_curvature) * 90.0) * prefs.avoid_backroads
+    p_curv = min(14.0, max(0.0, 0.95 - avg_curvature) * 105.0) * max(prefs.avoid_backroads, prefs.avoid_narrow_and_hairpins)
 
     simplicity = max(0.0, min(100.0, 100.0 - (p_turns + p_left + p_rb + p_hw + p_back + p_switch + p_curv)))
 
@@ -180,10 +197,14 @@ def parse_and_score_leg(gh_path: dict[str, Any], prefs: RoutePreferences) -> Leg
         named_roads=named_roads,
     )
 
+    speed_cameras = find_cameras_along_route(coords)
+
     return LegRoute(
         geometry={"type": "LineString", "coordinates": coords},
         metrics=metrics,
         instructions=maneuvers,
+        speed_limits=speed_limits,
+        speed_cameras=speed_cameras,
     )
 
 

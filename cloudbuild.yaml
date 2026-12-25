@@ -1,14 +1,20 @@
-# Cloud Build pipeline: caches the heavy GraphHopper OSM import layer via :latest
-# so UI & Python edits rebuild fast, then deploys to Cloud Run in Milan (europe-west8).
+# Cloud Build pipeline: caches the heavy Northern Italy GraphHopper OSM import layer via :latest
+# so Python/UI edits rebuild fast, then deploys to Cloud Run in Milan (europe-west8).
 substitutions:
   _REGION: europe-west8
   _REPO: simple-driving
   _SERVICE: simple-driving
   _ROUTES_SECRET: ""
   _SESSION_SECRET: ""
+  _EMAIL_API_KEY_SECRET: ""
   _OAUTH_CLIENT_ID: ""
   _OWNER_EMAIL: ""
   _WHITELIST_BUCKET: ""
+  _APK_BUCKET: ""
+  _EMAIL_PROVIDER: "resend"
+  _EMAIL_FROM: ""
+  _PUBLIC_BASE_URL: ""
+  _PLAY_INTERNAL_URL: ""
 
 options:
   machineType: E2_HIGHCPU_8
@@ -37,7 +43,11 @@ steps:
         if [ -n "${_SESSION_SECRET}" ]; then
           SECRETS+=("AUTH_SESSION_SECRET=${_SESSION_SECRET}:latest")
         fi
-        ENVS=()
+        if [ -n "${_EMAIL_API_KEY_SECRET}" ]; then
+          SECRETS+=("EMAIL_API_KEY=${_EMAIL_API_KEY_SECRET}:latest")
+        fi
+
+        ENVS=("FIRESTORE_PROJECT_ID=$PROJECT_ID")
         if [ -n "${_OAUTH_CLIENT_ID}" ]; then
           ENVS+=("GOOGLE_OAUTH_CLIENT_ID=${_OAUTH_CLIENT_ID}")
         fi
@@ -46,6 +56,21 @@ steps:
         fi
         if [ -n "${_WHITELIST_BUCKET}" ]; then
           ENVS+=("AUTH_WHITELIST_BUCKET=${_WHITELIST_BUCKET}")
+        fi
+        if [ -n "${_APK_BUCKET}" ]; then
+          ENVS+=("APK_BUCKET=${_APK_BUCKET}")
+        fi
+        if [ -n "${_EMAIL_PROVIDER}" ]; then
+          ENVS+=("EMAIL_PROVIDER=${_EMAIL_PROVIDER}")
+        fi
+        if [ -n "${_EMAIL_FROM}" ]; then
+          ENVS+=("EMAIL_FROM=${_EMAIL_FROM}")
+        fi
+        if [ -n "${_PUBLIC_BASE_URL}" ]; then
+          ENVS+=("PUBLIC_BASE_URL=${_PUBLIC_BASE_URL}")
+        fi
+        if [ -n "${_PLAY_INTERNAL_URL}" ]; then
+          ENVS+=("PLAY_INTERNAL_URL=${_PLAY_INTERNAL_URL}")
         fi
 
         EXTRA_ARGS=()
@@ -60,9 +85,9 @@ steps:
           --image="${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:latest" \
           --region="${_REGION}" \
           --platform=managed \
-          --memory=4Gi \
+          --memory=8Gi \
           --cpu=4 \
-          --timeout=60 \
+          --timeout=120 \
           --min-instances=0 \
           --max-instances=2 \
           --allow-unauthenticated \

@@ -1,12 +1,14 @@
-# Self-contained Simple Driving (Piemonte / Nord-Ovest) container for GCP Cloud Run
-# Pre-imports the GraphHopper 11.1 graph before copying app code so UI/API edits stay fast.
+# Self-contained Simple Driving (Northern Italy: Nord-Ovest + Nord-Est) container for GCP Cloud Run
+# Pre-imports the GraphHopper 11.1 graph & extracts OSM speed cameras before copying app code
+# so subsequent Python/UI edits rebuild in seconds via Docker layer cache.
 FROM eclipse-temurin:21-jre-noble
 
 ARG GH_VERSION=11.1
-ARG OSM_URL=https://download.geofabrik.de/europe/italy/nord-ovest-latest.osm.pbf
+ARG OSM_NW_URL=https://download.geofabrik.de/europe/italy/nord-ovest-latest.osm.pbf
+ARG OSM_NE_URL=https://download.geofabrik.de/europe/italy/nord-est-latest.osm.pbf
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends python3 python3-venv python3-pip curl ca-certificates \
+    && apt-get install -y --no-install-recommends python3 python3-venv python3-pip curl ca-certificates osmium-tool \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -17,16 +19,31 @@ RUN python3 -m venv /app/backend/.venv \
     && /app/backend/.venv/bin/pip install --no-cache-dir --upgrade pip \
     && /app/backend/.venv/bin/pip install --no-cache-dir -r /app/backend/requirements.txt
 
-# 2. Pre-build the Piemonte/Nord-Ovest GraphHopper cache (cached unless routing/config.yml changes)
+# 2. Pre-build Northern Italy GraphHopper cache & extract OSM autovelox catalog
+#    (cached unless routing/config.yml or extract_osm_extras.py changes)
 COPY routing/config.yml /app/routing/config.yml
+COPY routing/extract_osm_extras.py /app/routing/extract_osm_extras.py
 RUN mkdir -p /app/routing/data /app/routing/custom_models \
     && curl -fL -o "/app/routing/data/graphhopper-web-${GH_VERSION}.jar" \
       "https://github.com/graphhopper/graphhopper/releases/download/${GH_VERSION}/graphhopper-web-${GH_VERSION}.jar" \
-    && curl -fL -o /app/routing/data/nord-ovest-latest.osm.pbf "${OSM_URL}" \
-    && java -Xmx4g -Xms1g -jar "/app/routing/data/graphhopper-web-${GH_VERSION}.jar" import /app/routing/config.yml \
-    && rm -f /app/routing/data/nord-ovest-latest.osm.pbf
+    && curl -fL -o /app/routing/data/nord-ovest-latest.osm.pbf "${OSM_NW_URL}" \
+    && curl -fL -o /app/routing/data/nord-est-latest.osm.pbf "${OSM_NE_URL}" \
+    && osmium merge --overwrite \
+      /app/routing/data/nord-ovest-latest.osm.pbf \
+      /app/routing/data/nord-est-latest.osm.pbf \
+      -o /app/routing/data/northern-italy-latest.osm.pbf \
+    && rm -f /app/routing/data/nord-ovest-latest.osm.pbf /app/routing/data/nord-est-latest.osm.pbf \
+    && osmium tags-filter /app/routing/data/northern-italy-latest.osm.pbf \
+      n/highway=speed_camera n/enforcement=maxspeed \
+      -o /app/routing/data/cameras.osm.pbf \
+    && osmium export /app/routing/data/cameras.osm.pbf -f geojsonseq -o /app/routing/data/cameras.geojsonseq \
+    && python3 /app/routing/extract_osm_extras.py /app/routing/data/cameras.geojsonseq /app/routing/data/speed_cameras.json \
+    && rm -f /app/routing/data/cameras.osm.pbf /app/routing/data/cameras.geojsonseq \
+    && java -Xmx5500m -Xms1g -jar "/app/routing/data/graphhopper-web-${GH_VERSION}.jar" import /app/routing/config.yml \
+    && rm -f /app/routing/data/northern-italy-latest.osm.pbf
 
-# 3. Copy backend solver, Google-Maps-style web UI, and entrypoint
+# 3. Copy ZTL catalog, backend solver, web UI, and entrypoint
+COPY routing/ztl_zones.json /app/routing/ztl_zones.json
 COPY backend/ /app/backend/
 COPY sandbox/ /app/sandbox/
 COPY deploy/entrypoint.sh /app/deploy/entrypoint.sh

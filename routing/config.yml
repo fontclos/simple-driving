@@ -1,6 +1,6 @@
 graphhopper:
-  # OpenStreetMap input file PBF (Piemonte / Nord-Ovest Italy)
-  datareader.file: routing/data/nord-ovest-latest.osm.pbf
+  # OpenStreetMap input file PBF (Northern Italy: Nord-Ovest + Nord-Est)
+  datareader.file: routing/data/northern-italy-latest.osm.pbf
   graph.location: routing/graph-cache
 
   # Directory for our custom model JSON files

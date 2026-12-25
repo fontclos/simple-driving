@@ -4,26 +4,34 @@ import asyncio
 import math
 import os
 import time
+from datetime import timedelta
 from typing import Any
 
 import httpx
 
 from cache import TTLCache
 from custom_models import build_simplicity_custom_model
-from geometry_utils import build_corridor_feature_collection, routes_nearly_identical
+from geometry_utils import (
+    build_corridor_feature_collection,
+    compute_spatial_symmetry,
+    routes_nearly_identical,
+)
 from models import (
     LatLon,
     LegRoute,
+    RerouteRequest,
+    RerouteResponse,
     RoutePreferences,
     RoundTripPair,
     RoundTripRequest,
     RoundTripResponse,
 )
 from scorer import parse_and_score_leg, score_round_trip_pair
+from ztl import evaluate_active_ztls, parse_rome_time
 
 GRAPHHOPPER_URL = os.environ.get("GRAPHHOPPER_URL", "http://127.0.0.1:8989")
 
-PATH_DETAILS = ["road_class", "curvature", "roundabout", "street_name"]
+PATH_DETAILS = ["road_class", "curvature", "roundabout", "street_name", "max_speed"]
 
 # Short-TTL in-memory cache for GraphHopper round-trip results (10 min TTL, 256 trips)
 ROUTE_CACHE_TTL_S = float(os.environ.get("ROUTE_CACHE_TTL_S", "600"))
@@ -43,14 +51,22 @@ def _get_gh_client() -> httpx.AsyncClient:
     return _GH_CLIENT
 
 
-def _build_route_cache_key(req: RoundTripRequest) -> str:
+def _build_route_cache_key(
+    req: RoundTripRequest,
+    out_ztl_ids: list[str] | None = None,
+    ret_ztl_ids: list[str] | None = None,
+) -> str:
     """Quantize coordinates to ~11 m (4 decimals) and prefs to 2 decimals for stable cache hits."""
     a, b, p = req.origin, req.destination, req.preferences
+    ztl_sig = f"{','.join(sorted(out_ztl_ids or []))};{','.join(sorted(ret_ztl_ids or []))}"
     return (
         f"{a.lat:.4f},{a.lon:.4f}|{b.lat:.4f},{b.lon:.4f}|"
         f"{p.avoid_highways:.2f},{p.avoid_backroads:.2f},{p.avoid_turns:.2f},"
-        f"{p.avoid_left_turns:.2f},{p.avoid_roundabouts:.2f},{p.symmetry_strength:.2f},"
-        f"{p.max_detour_pct:.1f},{p.corridor_radius_m:.0f}|{int(req.include_alternatives)}"
+        f"{p.avoid_left_turns:.2f},{p.avoid_roundabouts:.2f},"
+        f"{p.avoid_narrow_and_hairpins:.2f},{p.avoid_unpaved_and_ferries:.2f},"
+        f"{int(p.avoid_ztl)},{p.symmetry_strength:.2f},"
+        f"{p.max_detour_pct:.1f},{p.corridor_radius_m:.0f}|"
+        f"{int(req.include_alternatives)}|{req.locale}|{ztl_sig}"
     )
 
 
@@ -76,7 +92,7 @@ def _friendly_gh_error(status_code: int, body_text: str) -> Exception:
     low = body_text.lower()
     if "pointoutofbounds" in low or "pointnotfound" in low or "cannot find point" in low:
         return RouteValidationError(
-            "One of those points is outside the current Piemonte / Nord-Ovest map area (or not near a drivable road)."
+            "One of those points is outside the Northern Italy map area (or not near a drivable road)."
         )
     if "connectionnotfound" in low or "connection between locations not found" in low:
         return RouteValidationError(
@@ -94,6 +110,7 @@ async def _gh_route(
     alternatives: bool = False,
     max_paths: int = 3,
     epsilon: float | None = None,
+    locale: str = "en",
 ) -> list[dict[str, Any]]:
     """Query GraphHopper POST /route and return list of path objects."""
     payload: dict[str, Any] = {
@@ -101,7 +118,7 @@ async def _gh_route(
         "points": [[start.lon, start.lat], [end.lon, end.lat]],
         "points_encoded": False,
         "instructions": True,
-        "locale": "en",
+        "locale": locale if locale in ("en", "it") else "en",
         "details": PATH_DETAILS,
     }
 
@@ -146,6 +163,7 @@ async def _safe_gh_route(
     alternatives: bool = False,
     max_paths: int = 3,
     epsilon: float | None = None,
+    locale: str = "en",
 ) -> list[dict[str, Any]]:
     try:
         return await _gh_route(
@@ -156,6 +174,7 @@ async def _safe_gh_route(
             alternatives=alternatives,
             max_paths=max_paths,
             epsilon=epsilon,
+            locale=locale,
         )
     except Exception as exc:
         print(f"[solver] candidate route query failed: {exc}", flush=True)
@@ -177,22 +196,49 @@ def _dedup_legs(legs: list[tuple[str, LegRoute]]) -> list[tuple[str, LegRoute]]:
 async def solve_round_trip_core(req: RoundTripRequest, *, bypass_cache: bool = False) -> RoundTripResponse:
     """
     Core GraphHopper Joint A <-> B Round-Trip Simplicity Solver (cached for 10 min):
-    1. Validates endpoints & checks short-TTL route cache.
+    1. Evaluates active Northern Italy ZTLs for outbound departure_time and return_time.
     2. Runs Fastest Baseline (A->B, B->A) AND Simple Candidate Seeds in ONE parallel wave.
        On long intercity trips (>65 km beeline), replaces costly alternative_route tree searches
        with fast multi-strength single-path seeds + adaptive A* epsilon.
-    3. Buffers unique seeds into simplified GeoJSON corridors and solves partner legs in parallel.
+    3. Buffers unique seeds into simplified GeoJSON corridors and solves partner legs in parallel,
+       preserving active ZTL polygon avoidance on every leg.
     4. Scores all pairs jointly on Simplicity + Symmetry + Time Budget and deduplicates alternatives.
     """
     t0 = time.perf_counter()
     prefs = req.preferences
     a, b = req.origin, req.destination
+    locale = req.locale if req.locale in ("en", "it") else "en"
 
     beeline = _beeline_m(a, b)
     if beeline < 30.0:
         raise RouteValidationError("Starting point and destination are at the same spot — choose two different places.")
 
-    cache_key = _build_route_cache_key(req)
+    # Evaluate time-dependent ZTLs for outbound and return legs (Europe/Rome + Italian holidays)
+    out_dt = parse_rome_time(req.departure_time)
+    est_drive_min = max(20, int(round((beeline / 1000.0) * 1.35)))
+    ret_dt = (
+        parse_rome_time(req.return_time)
+        if req.return_time
+        else (out_dt + timedelta(minutes=est_drive_min + 120))
+    )
+
+    if prefs.avoid_ztl:
+        out_ztl_feats, out_ztl_names, out_ztl_warns = evaluate_active_ztls(
+            a, b, leg_name="outbound", travel_time_rome=out_dt, locale=locale
+        )
+        ret_ztl_feats, ret_ztl_names, ret_ztl_warns = evaluate_active_ztls(
+            b, a, leg_name="return", travel_time_rome=ret_dt, locale=locale
+        )
+    else:
+        out_ztl_feats, out_ztl_names, out_ztl_warns = [], [], []
+        ret_ztl_feats, ret_ztl_names, ret_ztl_warns = [], [], []
+
+    all_ztl_warnings = out_ztl_warns + ret_ztl_warns
+    all_blocked_names = sorted(set(out_ztl_names + ret_ztl_names))
+    out_ztl_ids = [f["id"] for f in out_ztl_feats]
+    ret_ztl_ids = [f["id"] for f in ret_ztl_feats]
+
+    cache_key = _build_route_cache_key(req, out_ztl_ids, ret_ztl_ids)
     if not bypass_cache:
         cached_resp = ROUTE_CACHE.get(cache_key)
         if cached_resp is not None:
@@ -200,7 +246,6 @@ async def solve_round_trip_core(req: RoundTripRequest, *, bypass_cache: bool = F
             return cached_resp.model_copy(update={"cached": True, "compute_time_ms": elapsed_ms})
 
     # Adaptive A* epsilon: keeps long intercity drives fast (<3-5s) while staying exact on short city trips.
-    # Corridor-attracted partner queries can safely use a slightly higher epsilon since the polygon guides search.
     if beeline > 80_000:
         fast_eps, seed_eps, corr_eps = 1.30, 1.35, 1.55
     elif beeline > 40_000:
@@ -214,36 +259,74 @@ async def solve_round_trip_core(req: RoundTripRequest, *, bypass_cache: bool = F
     client = _get_gh_client()
 
     # Phase 1 + 2 COMBINED in one parallel wave:
-    # Fastest baseline (A->B, B->A) + diverse simplicity seeds
-    full_model = build_simplicity_custom_model(prefs, strength_scale=1.0)
-    gentle_model = build_simplicity_custom_model(prefs, strength_scale=0.55)
+    # Fastest baseline (respecting active ZTLs if present) + diverse simplicity seeds
+    out_ztl_only_model = (
+        build_simplicity_custom_model(
+            RoutePreferences(
+                avoid_highways=0.0,
+                avoid_backroads=0.0,
+                avoid_turns=0.0,
+                avoid_left_turns=0.0,
+                avoid_roundabouts=0.0,
+                avoid_narrow_and_hairpins=0.0,
+                avoid_unpaved_and_ferries=0.0,
+                avoid_ztl=True,
+                symmetry_strength=0.0,
+            ),
+            strength_scale=0.0,
+            ztl_block_features=out_ztl_feats,
+        )
+        if out_ztl_feats
+        else None
+    )
+    ret_ztl_only_model = (
+        build_simplicity_custom_model(
+            RoutePreferences(
+                avoid_highways=0.0,
+                avoid_backroads=0.0,
+                avoid_turns=0.0,
+                avoid_left_turns=0.0,
+                avoid_roundabouts=0.0,
+                avoid_narrow_and_hairpins=0.0,
+                avoid_unpaved_and_ferries=0.0,
+                avoid_ztl=True,
+                symmetry_strength=0.0,
+            ),
+            strength_scale=0.0,
+            ztl_block_features=ret_ztl_feats,
+        )
+        if ret_ztl_feats
+        else None
+    )
 
-    fast_out_task = _gh_route(client, a, b, epsilon=fast_eps)
-    fast_ret_task = _gh_route(client, b, a, epsilon=fast_eps)
+    out_full_model = build_simplicity_custom_model(prefs, strength_scale=1.0, ztl_block_features=out_ztl_feats)
+    out_gentle_model = build_simplicity_custom_model(prefs, strength_scale=0.55, ztl_block_features=out_ztl_feats)
+    ret_full_model = build_simplicity_custom_model(prefs, strength_scale=1.0, ztl_block_features=ret_ztl_feats)
+
+    fast_out_task = _gh_route(client, a, b, custom_model=out_ztl_only_model, epsilon=fast_eps, locale=locale)
+    fast_ret_task = _gh_route(client, b, a, custom_model=ret_ztl_only_model, epsilon=fast_eps, locale=locale)
 
     if is_long:
-        # On >65 km trips, 4 fast single-path seeds at different strengths beat alternative_route by ~5x
-        light_model = build_simplicity_custom_model(prefs, strength_scale=0.25)
+        out_light_model = build_simplicity_custom_model(prefs, strength_scale=0.25, ztl_block_features=out_ztl_feats)
         seed_tasks = [
-            _safe_gh_route(client, a, b, custom_model=full_model, alternatives=False, epsilon=seed_eps),
-            _safe_gh_route(client, a, b, custom_model=gentle_model, alternatives=False, epsilon=seed_eps),
-            _safe_gh_route(client, a, b, custom_model=light_model, alternatives=False, epsilon=seed_eps),
-            _safe_gh_route(client, b, a, custom_model=full_model, alternatives=False, epsilon=seed_eps),
+            _safe_gh_route(client, a, b, custom_model=out_full_model, alternatives=False, epsilon=seed_eps, locale=locale),
+            _safe_gh_route(client, a, b, custom_model=out_gentle_model, alternatives=False, epsilon=seed_eps, locale=locale),
+            _safe_gh_route(client, a, b, custom_model=out_light_model, alternatives=False, epsilon=seed_eps, locale=locale),
+            _safe_gh_route(client, b, a, custom_model=ret_full_model, alternatives=False, epsilon=seed_eps, locale=locale),
         ]
     elif is_medium:
         seed_tasks = [
-            _safe_gh_route(client, a, b, custom_model=full_model, alternatives=True, max_paths=2, epsilon=seed_eps),
-            _safe_gh_route(client, a, b, custom_model=gentle_model, alternatives=False, epsilon=seed_eps),
-            _safe_gh_route(client, b, a, custom_model=full_model, alternatives=False, epsilon=seed_eps),
+            _safe_gh_route(client, a, b, custom_model=out_full_model, alternatives=True, max_paths=2, epsilon=seed_eps, locale=locale),
+            _safe_gh_route(client, a, b, custom_model=out_gentle_model, alternatives=False, epsilon=seed_eps, locale=locale),
+            _safe_gh_route(client, b, a, custom_model=ret_full_model, alternatives=False, epsilon=seed_eps, locale=locale),
         ]
     else:
         seed_tasks = [
-            _safe_gh_route(client, a, b, custom_model=full_model, alternatives=True, max_paths=3, epsilon=seed_eps),
-            _safe_gh_route(client, a, b, custom_model=gentle_model, alternatives=False, epsilon=seed_eps),
-            _safe_gh_route(client, b, a, custom_model=full_model, alternatives=True, max_paths=2, epsilon=seed_eps),
+            _safe_gh_route(client, a, b, custom_model=out_full_model, alternatives=True, max_paths=3, epsilon=seed_eps, locale=locale),
+            _safe_gh_route(client, a, b, custom_model=out_gentle_model, alternatives=False, epsilon=seed_eps, locale=locale),
+            _safe_gh_route(client, b, a, custom_model=ret_full_model, alternatives=True, max_paths=2, epsilon=seed_eps, locale=locale),
         ]
 
-    # Run fastest baseline + all seed queries concurrently; surface baseline validation errors cleanly
     results = await asyncio.gather(fast_out_task, fast_ret_task, *seed_tasks, return_exceptions=True)
     fast_out_res, fast_ret_res = results[0], results[1]
     if isinstance(fast_out_res, BaseException):
@@ -303,8 +386,9 @@ async def solve_round_trip_core(req: RoundTripRequest, *, bypass_cache: bool = F
             strength_scale=scale,
             corridor_areas=corridor,
             corridor_attraction=prefs.symmetry_strength,
+            ztl_block_features=ret_ztl_feats,
         )
-        paths = await _safe_gh_route(client, b, a, custom_model=ret_model, epsilon=corr_eps)
+        paths = await _safe_gh_route(client, b, a, custom_model=ret_model, epsilon=corr_eps, locale=locale)
         if not paths:
             return None
         ret_leg = parse_and_score_leg(paths[0], prefs)
@@ -327,8 +411,9 @@ async def solve_round_trip_core(req: RoundTripRequest, *, bypass_cache: bool = F
             strength_scale=1.0,
             corridor_areas=corridor,
             corridor_attraction=prefs.symmetry_strength,
+            ztl_block_features=out_ztl_feats,
         )
-        paths = await _safe_gh_route(client, a, b, custom_model=out_model, epsilon=corr_eps)
+        paths = await _safe_gh_route(client, a, b, custom_model=out_model, epsilon=corr_eps, locale=locale)
         if not paths:
             return None
         out_leg = parse_and_score_leg(paths[0], prefs)
@@ -356,7 +441,6 @@ async def solve_round_trip_core(req: RoundTripRequest, *, bypass_cache: bool = F
         for label, leg in ret_seeds
     ]
 
-    # Only run an extra Fastest-Corridor symmetry query if the fastest baseline isn't already symmetric
     if fastest_pair.symmetry.spatial_overlap_pct < 95.5:
         pair_tasks.append(_pair_from_outbound("Fastest Corridor", fast_out, 0.35))
 
@@ -364,7 +448,6 @@ async def solve_round_trip_core(req: RoundTripRequest, *, bypass_cache: bool = F
     evaluated: list[RoundTripPair] = [p for p in raw_pairs if p is not None]
     evaluated.append(fastest_pair)
 
-    # Phase 4: Rank & pick distinct alternatives (excluding duplicates of BOTH recommended and fastest_baseline)
     evaluated.sort(key=lambda p: p.combined_score, reverse=True)
     recommended = evaluated[0]
 
@@ -395,6 +478,8 @@ async def solve_round_trip_core(req: RoundTripRequest, *, bypass_cache: bool = F
         compute_time_ms=elapsed_ms,
         evaluated_pairs=len(evaluated),
         cached=False,
+        ztl_warnings=all_ztl_warnings,
+        ztl_blocked_zones=all_blocked_names,
     )
     ROUTE_CACHE.set(cache_key, response)
     return response
@@ -419,3 +504,83 @@ async def solve_round_trip(req: RoundTripRequest) -> RoundTripResponse:
         return enriched.model_copy(update={"compute_time_ms": elapsed_ms})
 
     return resp
+
+
+def _slice_remaining_corridor(current: LatLon, corridor_coords: list[list[float]]) -> list[list[float]]:
+    """Slice original route from the closest vertex to current GPS onward toward destination."""
+    if len(corridor_coords) < 2:
+        return corridor_coords
+    best_idx = 0
+    best_d = float("inf")
+    for i, pt in enumerate(corridor_coords):
+        if len(pt) < 2:
+            continue
+        d = _beeline_m(current, LatLon(lat=pt[1], lon=pt[0]))
+        if d < best_d:
+            best_d = d
+            best_idx = i
+    # Keep at least the final 2 vertices so the corridor polygon stays valid
+    start_idx = min(best_idx, len(corridor_coords) - 2)
+    return corridor_coords[start_idx:]
+
+
+async def solve_simple_reroute(req: RerouteRequest) -> RerouteResponse:
+    """
+    Off-route rerouting for Android turn-by-turn navigation:
+    Rejoins the driver's original simple/familiar corridor ASAP rather than snapping onto
+    a sudden motorway shortcut, while honoring active time-dependent ZTLs.
+    """
+    t0 = time.perf_counter()
+    a, b = req.current_position, req.destination
+    prefs = req.preferences
+    locale = req.locale if req.locale in ("en", "it") else "en"
+
+    beeline = _beeline_m(a, b)
+    if beeline < 25.0:
+        raise RouteValidationError("Already at destination.")
+
+    travel_dt = parse_rome_time(req.departure_time)
+    if prefs.avoid_ztl:
+        ztl_feats, ztl_names, ztl_warns = evaluate_active_ztls(
+            a, b, leg_name="reroute", travel_time_rome=travel_dt, locale=locale
+        )
+    else:
+        ztl_feats, ztl_names, ztl_warns = [], [], []
+
+    remaining = _slice_remaining_corridor(a, req.original_corridor_coords)
+    corridor = (
+        build_corridor_feature_collection(remaining, radius_m=max(prefs.corridor_radius_m, 95.0))
+        if len(remaining) >= 2
+        else None
+    )
+
+    model = build_simplicity_custom_model(
+        prefs,
+        strength_scale=0.9,
+        corridor_areas=corridor,
+        corridor_attraction=0.88 if corridor else 0.0,
+        ztl_block_features=ztl_feats,
+    )
+
+    eps = 1.25 if beeline > 45_000 else None
+    client = _get_gh_client()
+    paths = await _gh_route(client, a, b, custom_model=model, epsilon=eps, locale=locale)
+    leg = parse_and_score_leg(paths[0], prefs)
+
+    rejoined_pct = 0.0
+    if len(remaining) >= 2:
+        sym = compute_spatial_symmetry(
+            leg.geometry.get("coordinates", []),
+            remaining,
+            radius_m=max(prefs.corridor_radius_m, 95.0),
+        )
+        rejoined_pct = sym["outbound_in_return_pct"]
+
+    elapsed_ms = max(1, int((time.perf_counter() - t0) * 1000))
+    return RerouteResponse(
+        leg=leg,
+        rejoined_corridor_pct=round(rejoined_pct, 1),
+        compute_time_ms=elapsed_ms,
+        ztl_warnings=ztl_warns,
+        ztl_blocked_zones=sorted(set(ztl_names)),
+    )

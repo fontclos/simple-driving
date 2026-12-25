@@ -1,0 +1,263 @@
+{
+  "version": "2026-12-25",
+  "source": "Northern Italy Municipal ZTL Catalog (5T Torino, Milano, Bologna, Verona, Genova, Padova, Bergamo, Alba, Asti, Cuneo, Ivrea)",
+  "zones": [
+    {
+      "id": "torino_ztl_centrale",
+      "city": "Torino",
+      "name": "Torino ZTL Centrale",
+      "patron_saint": "06-24",
+      "suspend_on_holidays": true,
+      "rules": [
+        { "days": [0, 1, 2, 3, 4], "start": "07:30", "end": "10:30" }
+      ],
+      "description_en": "Active Mon-Fri 07:30-10:30 (suspended on Italian public holidays and June 24).",
+      "description_it": "Attiva lun-ven 07:30-10:30 (sospesa nei festivi e il 24 giugno).",
+      "polygon": [
+        [7.6695, 45.0630],
+        [7.6945, 45.0615],
+        [7.6968, 45.0725],
+        [7.6855, 45.0772],
+        [7.6725, 45.0762],
+        [7.6678, 45.0705],
+        [7.6695, 45.0630]
+      ]
+    },
+    {
+      "id": "torino_ztl_romana",
+      "city": "Torino",
+      "name": "Torino ZTL Romana (Notturna)",
+      "patron_saint": "06-24",
+      "suspend_on_holidays": false,
+      "rules": [
+        { "days": [0, 1, 2, 3, 4, 5, 6], "start": "21:00", "end": "07:30" }
+      ],
+      "description_en": "Evening/night ZTL active daily 21:00-07:30 in Quadrilatero Romano.",
+      "description_it": "ZTL serale/notturna attiva tutti i giorni 21:00-07:30 nel Quadrilatero Romano.",
+      "polygon": [
+        [7.6745, 45.0722],
+        [7.6842, 45.0722],
+        [7.6845, 45.0774],
+        [7.6742, 45.0774],
+        [7.6745, 45.0722]
+      ]
+    },
+    {
+      "id": "torino_ztl_valentino",
+      "city": "Torino",
+      "name": "Torino ZTL Parco del Valentino",
+      "patron_saint": "06-24",
+      "suspend_on_holidays": false,
+      "rules": [
+        { "days": [0, 1, 2, 3, 4, 5, 6], "start": "00:00", "end": "24:00" }
+      ],
+      "description_en": "Restricted park zone active 24/7.",
+      "description_it": "Zona a traffico limitato del Parco del Valentino attiva 0-24.",
+      "polygon": [
+        [7.6820, 45.0485],
+        [7.6902, 45.0510],
+        [7.6915, 45.0598],
+        [7.6848, 45.0602],
+        [7.6820, 45.0485]
+      ]
+    },
+    {
+      "id": "milano_area_c",
+      "city": "Milano",
+      "name": "Milano Area C (ZTL Cerchia dei Bastioni)",
+      "patron_saint": "12-07",
+      "suspend_on_holidays": true,
+      "rules": [
+        { "days": [0, 1, 2, 3, 4], "start": "07:30", "end": "19:30" }
+      ],
+      "description_en": "Active Mon-Fri 07:30-19:30 (paid congestion charge / restricted access, suspended on holidays and Dec 7).",
+      "description_it": "Attiva lun-ven 07:30-19:30 (accesso a pagamento/limitato, sospesa nei festivi e il 7 dicembre).",
+      "polygon": [
+        [9.1705, 45.4555],
+        [9.1905, 45.4510],
+        [9.2085, 45.4590],
+        [9.2065, 45.4745],
+        [9.1885, 45.4810],
+        [9.1700, 45.4725],
+        [9.1705, 45.4555]
+      ]
+    },
+    {
+      "id": "bologna_ztl_centro",
+      "city": "Bologna",
+      "name": "Bologna ZTL Centro Storico",
+      "patron_saint": "10-04",
+      "suspend_on_holidays": false,
+      "rules": [
+        { "days": [0, 1, 2, 3, 4, 5, 6], "start": "07:00", "end": "20:00" }
+      ],
+      "description_en": "Active daily 07:00-20:00 inside the historic ring (viali di circonvallazione).",
+      "description_it": "Attiva tutti i giorni 07:00-20:00 all'interno dei viali di circonvallazione.",
+      "polygon": [
+        [11.3310, 44.4885],
+        [11.3545, 44.4875],
+        [11.3585, 44.4995],
+        [11.3455, 44.5045],
+        [11.3305, 44.4990],
+        [11.3310, 44.4885]
+      ]
+    },
+    {
+      "id": "verona_ztl_centro",
+      "city": "Verona",
+      "name": "Verona ZTL Centro Storico",
+      "patron_saint": "05-21",
+      "suspend_on_holidays": false,
+      "rules": [
+        { "days": [0, 1, 2, 3, 4], "start": "10:00", "end": "13:30" },
+        { "days": [0, 1, 2, 3, 4], "start": "16:00", "end": "18:00" },
+        { "days": [5, 6], "start": "10:00", "end": "13:30" }
+      ],
+      "description_en": "Active Mon-Fri 10:00-13:30 & 16:00-18:00, Sat-Sun 10:00-13:30 (restricted entry outside windows too for non-residents).",
+      "description_it": "Attiva lun-ven 10:00-13:30 e 16:00-18:00, sab-dom 10:00-13:30.",
+      "polygon": [
+        [10.9865, 45.4370],
+        [11.0010, 45.4372],
+        [11.0035, 45.4465],
+        [10.9920, 45.4488],
+        [10.9860, 45.4425],
+        [10.9865, 45.4370]
+      ]
+    },
+    {
+      "id": "genova_ztl_centro",
+      "city": "Genova",
+      "name": "Genova ZTL Centro Storico",
+      "patron_saint": "06-24",
+      "suspend_on_holidays": false,
+      "rules": [
+        { "days": [0, 1, 2, 3, 4, 5, 6], "start": "00:00", "end": "24:00" }
+      ],
+      "description_en": "Historic center ZTL active 24/7.",
+      "description_it": "ZTL Centro Storico attiva 0-24.",
+      "polygon": [
+        [8.9265, 44.4045],
+        [8.9360, 44.4050],
+        [8.9365, 44.4125],
+        [8.9275, 44.4132],
+        [8.9265, 44.4045]
+      ]
+    },
+    {
+      "id": "padova_ztl_centro",
+      "city": "Padova",
+      "name": "Padova ZTL Centro Storico",
+      "patron_saint": "06-13",
+      "suspend_on_holidays": true,
+      "rules": [
+        { "days": [0, 1, 2, 3, 4], "start": "08:00", "end": "20:00" }
+      ],
+      "description_en": "Active Mon-Fri 08:00-20:00 (suspended on holidays and June 13).",
+      "description_it": "Attiva lun-ven 08:00-20:00 (sospesa nei festivi e il 13 giugno).",
+      "polygon": [
+        [11.8695, 45.4025],
+        [11.8825, 45.4025],
+        [11.8835, 45.4120],
+        [11.8700, 45.4125],
+        [11.8695, 45.4025]
+      ]
+    },
+    {
+      "id": "bergamo_ztl_citta_alta",
+      "city": "Bergamo",
+      "name": "Bergamo ZTL Città Alta",
+      "patron_saint": "08-26",
+      "suspend_on_holidays": false,
+      "rules": [
+        { "days": [6], "start": "10:00", "end": "12:00" },
+        { "days": [6], "start": "14:00", "end": "19:00" },
+        { "days": [4, 5], "start": "21:00", "end": "01:00" }
+      ],
+      "description_en": "Active Fri-Sat 21:00-01:00 and Sundays/holidays 10:00-12:00 & 14:00-19:00.",
+      "description_it": "Attiva ven-sab 21:00-01:00 e domenica/festivi 10:00-12:00 e 14:00-19:00.",
+      "polygon": [
+        [9.6575, 45.7010],
+        [9.6695, 45.7010],
+        [9.6705, 45.7075],
+        [9.6580, 45.7075],
+        [9.6575, 45.7010]
+      ]
+    },
+    {
+      "id": "alba_ztl_centro",
+      "city": "Alba",
+      "name": "Alba ZTL Centro / Via Rattazzi",
+      "patron_saint": "08-10",
+      "suspend_on_holidays": false,
+      "rules": [
+        { "days": [0, 1, 2, 3, 4, 5, 6], "start": "20:30", "end": "06:00" }
+      ],
+      "description_en": "Night ZTL active daily 20:30-06:00 around Piazza Risorgimento / Via Rattazzi.",
+      "description_it": "ZTL notturna attiva tutti i giorni 20:30-06:00 in zona Piazza Risorgimento / Via Rattazzi.",
+      "polygon": [
+        [8.0320, 44.6982],
+        [8.0385, 44.6982],
+        [8.0388, 44.7026],
+        [8.0320, 44.7026],
+        [8.0320, 44.6982]
+      ]
+    },
+    {
+      "id": "asti_ztl_centro",
+      "city": "Asti",
+      "name": "Asti ZTL Centro Storico",
+      "patron_saint": "05-05",
+      "suspend_on_holidays": true,
+      "rules": [
+        { "days": [0, 1, 2, 3, 4, 5], "start": "07:30", "end": "19:30" }
+      ],
+      "description_en": "Active Mon-Sat 07:30-19:30 in central historic streets.",
+      "description_it": "Attiva lun-sab 07:30-19:30 nelle vie del centro storico.",
+      "polygon": [
+        [8.1985, 44.8980],
+        [8.2085, 44.8980],
+        [8.2090, 44.9032],
+        [8.1985, 44.9032],
+        [8.1985, 44.8980]
+      ]
+    },
+    {
+      "id": "cuneo_ztl_centro",
+      "city": "Cuneo",
+      "name": "Cuneo ZTL Via Roma / Centro Storico",
+      "patron_saint": "09-29",
+      "suspend_on_holidays": false,
+      "rules": [
+        { "days": [0, 1, 2, 3, 4, 5, 6], "start": "00:00", "end": "24:00" }
+      ],
+      "description_en": "Historic Via Roma ZTL / pedestrian-controlled core active 24/7.",
+      "description_it": "ZTL Via Roma / Centro Storico attiva 0-24.",
+      "polygon": [
+        [7.5472, 44.3892],
+        [7.5542, 44.3895],
+        [7.5555, 44.3948],
+        [7.5485, 44.3950],
+        [7.5472, 44.3892]
+      ]
+    },
+    {
+      "id": "ivrea_ztl_centro",
+      "city": "Ivrea",
+      "name": "Ivrea ZTL Centro Storico",
+      "patron_saint": "07-07",
+      "suspend_on_holidays": false,
+      "rules": [
+        { "days": [0, 1, 2, 3, 4, 5, 6], "start": "00:00", "end": "24:00" }
+      ],
+      "description_en": "Historic center ZTL active 24/7.",
+      "description_it": "ZTL Centro Storico attiva 0-24.",
+      "polygon": [
+        [7.8732, 45.4654],
+        [7.8808, 45.4654],
+        [7.8810, 45.4694],
+        [7.8732, 45.4694],
+        [7.8732, 45.4654]
+      ]
+    }
+  ]
+}

@@ -29,6 +29,9 @@ const state = {
   destMarker: null,
   calloutMarkers: [],
   stepPopup: null,
+  userLocationMarker: null,
+  userLocationWatchId: null,
+  sheetSnap: "peek",
   mapReady: false,
   initialStyleLoaded: false,
   mapStyleKey: "bright",
@@ -43,10 +46,17 @@ const map = new maplibregl.Map({
   style: MAP_STYLES.bright,
   center: PIEMONTE_CENTER,
   zoom: 9.4,
+  dragPan: true,
+  touchZoomRotate: true,
+  touchPitch: true,
+  doubleClickZoom: true,
+  pitchWithRotate: true,
+  maxPitch: 60,
   attributionControl: false,
 });
 
 map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
+map.addControl(new maplibregl.ScaleControl({ maxWidth: 90, unit: "metric" }), "bottom-left");
 
 // Only fall back to raster tiles if the very first style load fails — never during a user style switch!
 let styleFallbackApplied = false;
@@ -309,7 +319,11 @@ function clearMapRoutes() {
   $("corridor-legend").classList.add("hidden");
   $("empty-state").classList.remove("hidden");
   $("sheet-body").classList.add("is-empty");
-  $("sheet-body").classList.remove("expanded");
+  $("sheet-body").classList.remove("expanded", "dragging");
+  $("sheet-body").style.height = "";
+  document.body.classList.remove("sheet-raised");
+  state.sheetSnap = "peek";
+  if ($("recenter-fab")) $("recenter-fab").classList.add("hidden-fab");
   syncMobileControlOffsets();
 }
 
@@ -377,16 +391,275 @@ function clearEndpoint(which) {
 $("clear-origin").addEventListener("click", () => clearEndpoint("origin"));
 $("clear-dest").addEventListener("click", () => clearEndpoint("dest"));
 
-map.on("click", (e) => {
-  const hits = map.queryRenderedFeatures(e.point, {
-    layers: ["fastest-out-line", "fastest-out-casing"].filter((l) => map.getLayer(l)),
+// --- Google Maps Touch Gestures: Long-Press Pin Drop, 2-Finger Tap Zoom Out, Compass & Re-center ---
+let lastPointerWasTouch = false;
+
+function openDroppedPinPopup(lngLat) {
+  closeStepPopup();
+  const { lat, lng } = lngLat;
+  const popupId = `pin-title-${Date.now()}`;
+  const html = `
+    <div class="pin-action-popup">
+      <div id="${popupId}" class="pin-action-title">${lat.toFixed(4)}, ${lng.toFixed(4)}</div>
+      <div class="pin-action-btns">
+        <button type="button" class="pin-act-btn" data-pin-act="origin">Set Start (A)</button>
+        <button type="button" class="pin-act-btn primary" data-pin-act="dest">Set Dest (B)</button>
+      </div>
+    </div>
+  `;
+  const popup = new maplibregl.Popup({ closeOnClick: true, offset: 12 })
+    .setLngLat([lng, lat])
+    .setHTML(html)
+    .addTo(map);
+  state.stepPopup = popup;
+
+  const popupEl = popup.getElement();
+  let resolvedLabel = null;
+  if (popupEl) {
+    popupEl.querySelectorAll("[data-pin-act]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const which = btn.dataset.pinAct;
+        closeStepPopup();
+        setEndpoint(which, lat, lng, resolvedLabel);
+        if (state.origin && state.dest) planRoundTrip();
+      });
+    });
+  }
+
+  // Live reverse-geocode dropped pin address
+  fetch(`/api/reverse?lat=${lat.toFixed(6)}&lon=${lng.toFixed(6)}`)
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => {
+      const label = data && (data.short_label || data.label);
+      if (!label) return;
+      resolvedLabel = label;
+      const titleEl = document.getElementById(popupId);
+      if (titleEl) titleEl.textContent = label;
+    })
+    .catch(() => {});
+}
+
+// Wire touch gestures directly on the MapLibre canvas (long-press pin drop + 2-finger tap zoom out)
+(function wireGoogleMapsTouchGestures() {
+  const canvas = map.getCanvas();
+  const ripple = $("longpress-ripple");
+
+  // Long-press state
+  let lpTimer = null;
+  let lpRippleTimer = null;
+  let lpStart = null;
+  let suppressNextClick = false;
+
+  // 2-finger tap zoom-out state
+  let twoFinger = null;
+
+  function cancelLongPress() {
+    clearTimeout(lpTimer);
+    clearTimeout(lpRippleTimer);
+    lpTimer = null;
+    lpRippleTimer = null;
+    lpStart = null;
+    if (ripple) ripple.classList.remove("active");
+  }
+
+  canvas.addEventListener(
+    "touchstart",
+    (e) => {
+      lastPointerWasTouch = true;
+      const now = performance.now();
+
+      if (e.touches.length === 1) {
+        const t = e.touches[0];
+        lpStart = { x: t.clientX, y: t.clientY, time: now };
+        // Show tactile blue ripple after brief hold, then drop pin at 460 ms
+        lpRippleTimer = setTimeout(() => {
+          if (!lpStart || !ripple) return;
+          const rect = canvas.getBoundingClientRect();
+          ripple.style.left = `${lpStart.x - rect.left}px`;
+          ripple.style.top = `${lpStart.y - rect.top}px`;
+          ripple.classList.add("active");
+        }, 140);
+
+        lpTimer = setTimeout(() => {
+          if (!lpStart) return;
+          const rect = canvas.getBoundingClientRect();
+          const pt = [lpStart.x - rect.left, lpStart.y - rect.top];
+          cancelLongPress();
+          suppressNextClick = true;
+          setTimeout(() => { suppressNextClick = false; }, 400);
+          if (navigator.vibrate) navigator.vibrate(15);
+          const lngLat = map.unproject(pt);
+          openDroppedPinPopup(lngLat);
+        }, 460);
+      } else {
+        cancelLongPress();
+        if (e.touches.length === 2) {
+          const [t0, t1] = e.touches;
+          twoFinger = {
+            startTime: now,
+            p0: { x: t0.clientX, y: t0.clientY },
+            p1: { x: t1.clientX, y: t1.clientY },
+            moved: false,
+          };
+        } else {
+          twoFinger = null;
+        }
+      }
+    },
+    { passive: true }
+  );
+
+  canvas.addEventListener(
+    "touchmove",
+    (e) => {
+      if (lpStart && e.touches.length === 1) {
+        const t = e.touches[0];
+        if (Math.hypot(t.clientX - lpStart.x, t.clientY - lpStart.y) > 10) {
+          cancelLongPress();
+        }
+      }
+      if (twoFinger && e.touches.length >= 2) {
+        const [t0, t1] = e.touches;
+        const d0 = Math.hypot(t0.clientX - twoFinger.p0.x, t0.clientY - twoFinger.p0.y);
+        const d1 = Math.hypot(t1.clientX - twoFinger.p1.x, t1.clientY - twoFinger.p1.y);
+        if (d0 > 16 || d1 > 16) twoFinger.moved = true;
+      }
+    },
+    { passive: true }
+  );
+
+  canvas.addEventListener(
+    "touchend",
+    (e) => {
+      cancelLongPress();
+      if (twoFinger && e.touches.length === 0) {
+        const dt = performance.now() - twoFinger.startTime;
+        if (!twoFinger.moved && dt < 300) {
+          const rect = canvas.getBoundingClientRect();
+          const midX = (twoFinger.p0.x + twoFinger.p1.x) / 2 - rect.left;
+          const midY = (twoFinger.p0.y + twoFinger.p1.y) / 2 - rect.top;
+          const around = map.unproject([midX, midY]);
+          map.easeTo({ zoom: Math.max(2, map.getZoom() - 1), around, duration: 220 });
+        }
+        twoFinger = null;
+      }
+    },
+    { passive: true }
+  );
+
+  canvas.addEventListener("touchcancel", () => {
+    cancelLongPress();
+    twoFinger = null;
   });
-  if (hits.length) return;
-  setEndpoint(state.nextClickTarget, e.lngLat.lat, e.lngLat.lng);
-  if (state.origin && state.dest) planRoundTrip();
+
+  canvas.addEventListener("mousedown", () => {
+    lastPointerWasTouch = false;
+  });
+
+  // Map click handler:
+  // - Touch single-tap NEVER accidentally overwrites A/B pins (Google Maps behavior: dismisses popups/sheet!)
+  // - Mouse click sets an empty endpoint, or opens Set Start/Dest action popup when both A & B exist.
+  map.on("click", (e) => {
+    if (suppressNextClick) return;
+    const hits = map.queryRenderedFeatures(e.point, {
+      layers: ["fastest-out-line", "fastest-out-casing"].filter((l) => map.getLayer(l)),
+    });
+    if (hits.length) return;
+
+    // Blur focused search inputs so mobile keyboard dismisses cleanly on map tap
+    if (document.activeElement && document.activeElement.tagName === "INPUT") {
+      document.activeElement.blur();
+    }
+
+    if (lastPointerWasTouch) {
+      if (window.innerWidth <= 768 && state.sheetSnap !== "peek") {
+        setMobileSheetSnap("peek");
+      }
+      return;
+    }
+
+    if (!state.origin || !state.dest) {
+      setEndpoint(state.nextClickTarget, e.lngLat.lat, e.lngLat.lng);
+      if (state.origin && state.dest) planRoundTrip();
+    } else {
+      openDroppedPinPopup(e.lngLat);
+    }
+  });
+})();
+
+// Auto-appearing Google Maps Compass (shows when rotated or tilted, snaps back to North-up)
+function updateCompass() {
+  const fab = $("compass-fab");
+  const needle = $("compass-needle");
+  if (!fab || !needle) return;
+  const bearing = map.getBearing();
+  const pitch = map.getPitch();
+  needle.style.transform = `rotate(${-bearing}deg)`;
+  const isDefault = Math.abs(bearing) < 1.5 && pitch < 1.5;
+  fab.classList.toggle("hidden-fab", isDefault);
+}
+map.on("rotate", updateCompass);
+map.on("pitch", updateCompass);
+$("compass-fab").addEventListener("click", () => {
+  map.easeTo({ bearing: 0, pitch: 0, duration: 350 });
 });
 
-// GPS Geolocation
+// Smart Re-center Route FAB (appears when user pans/zooms away from an active route)
+function showRecenterIfRouted(e) {
+  if (e && e.originalEvent && state.response && $("recenter-fab")) {
+    $("recenter-fab").classList.remove("hidden-fab");
+  }
+}
+map.on("dragstart", showRecenterIfRouted);
+map.on("zoomstart", showRecenterIfRouted);
+$("recenter-fab").addEventListener("click", () => {
+  if (state.response) fitActiveRoute();
+});
+
+// Google Maps Live Blue Location Dot (centers map without clobbering Start A pin)
+function showUserLocationDot(lat, lon) {
+  if (!state.userLocationMarker) {
+    const el = document.createElement("div");
+    el.className = "gmap-user-dot";
+    el.title = "Your current location";
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const pos = state.userLocationMarker.getLngLat();
+      openDroppedPinPopup(pos);
+    });
+    state.userLocationMarker = new maplibregl.Marker({ element: el })
+      .setLngLat([lon, lat])
+      .addTo(map);
+  } else {
+    state.userLocationMarker.setLngLat([lon, lat]);
+  }
+  $("gps-fab").classList.add("active");
+}
+
+function centerOnMyLocation() {
+  if (!navigator.geolocation) {
+    showError("Location is not supported by this browser.");
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const { latitude, longitude } = pos.coords;
+      showUserLocationDot(latitude, longitude);
+      map.flyTo({ center: [longitude, latitude], zoom: Math.max(map.getZoom(), 14.2), duration: 550 });
+      if (state.userLocationWatchId == null) {
+        state.userLocationWatchId = navigator.geolocation.watchPosition(
+          (p) => showUserLocationDot(p.coords.latitude, p.coords.longitude),
+          () => {},
+          { enableHighAccuracy: true, maximumAge: 15000 }
+        );
+      }
+    },
+    (err) => showError(`Couldn't get location: ${err.message}`),
+    { enableHighAccuracy: true, timeout: 8000 }
+  );
+}
+
+// Used by "Your location" item inside Start (A) autocomplete
 function useMyLocation(target = "origin") {
   if (!navigator.geolocation) {
     showError("Location is not supported by this browser.");
@@ -395,6 +668,7 @@ function useMyLocation(target = "origin") {
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       const { latitude, longitude } = pos.coords;
+      showUserLocationDot(latitude, longitude);
       setEndpoint(target, latitude, longitude, null);
       map.flyTo({ center: [longitude, latitude], zoom: 13 });
       if (state.origin && state.dest) planRoundTrip();
@@ -404,7 +678,7 @@ function useMyLocation(target = "origin") {
   );
 }
 
-$("gps-fab").addEventListener("click", () => useMyLocation("origin"));
+$("gps-fab").addEventListener("click", centerOnMyLocation);
 
 // Map Zoom & Layers (preserves active routes & callouts cleanly)
 $("zoom-in").addEventListener("click", () => map.zoomIn({ duration: 250 }));
@@ -427,43 +701,189 @@ $("collapse-btn").addEventListener("click", () => {
   }, 260);
 });
 
-// Mobile bottom sheet toggle + swipe gesture
-function setMobileSheetExpanded(expanded) {
+// --- Google Maps 3-Stop Smooth Finger-Following Mobile Bottom Sheet (Peek / Half / Full) ---
+function getSheetSnapHeights() {
+  const vh = window.innerHeight || 800;
+  const searchEl = $("search-card");
+  const searchBottom = searchEl ? searchEl.getBoundingClientRect().bottom : 180;
+  const peek = 166;
+  const half = Math.max(peek + 140, Math.round(vh * 0.50));
+  const full = Math.max(half + 80, Math.min(Math.round(vh * 0.82), Math.round(vh - searchBottom - 10)));
+  return { peek, half, full };
+}
+
+function setMobileSheetSnap(snap) {
   const sheet = $("sheet-body");
-  if (sheet.classList.contains("is-empty")) return;
-  sheet.classList.toggle("expanded", expanded);
-  const full = sheet.querySelector(".sheet-full-content");
-  if (expanded && full) full.scrollTop = 0;
+  if (window.innerWidth > 768) {
+    sheet.style.height = "";
+    document.body.classList.remove("sheet-raised");
+    return;
+  }
+  if (sheet.classList.contains("is-empty")) {
+    sheet.style.height = "";
+    document.body.classList.remove("sheet-raised");
+    state.sheetSnap = "peek";
+    return;
+  }
+  const { peek, half, full } = getSheetSnapHeights();
+  const target = snap === "full" ? "full" : snap === "half" ? "half" : "peek";
+  state.sheetSnap = target;
+  const isExpanded = target !== "peek";
+  sheet.classList.remove("dragging");
+  sheet.classList.toggle("expanded", isExpanded);
+  document.body.classList.toggle("sheet-raised", isExpanded);
+  sheet.style.height = `${target === "full" ? full : target === "half" ? half : peek}px`;
+  const fullScroll = sheet.querySelector(".sheet-full-content");
+  if (!isExpanded && fullScroll) fullScroll.scrollTop = 0;
+}
+
+function setMobileSheetExpanded(expanded) {
+  setMobileSheetSnap(expanded ? "half" : "peek");
 }
 
 $("sheet-handle").addEventListener("click", () => {
-  setMobileSheetExpanded(!$("sheet-body").classList.contains("expanded"));
+  if (state.sheetSnap === "peek") setMobileSheetSnap("half");
+  else if (state.sheetSnap === "half") setMobileSheetSnap("full");
+  else setMobileSheetSnap("peek");
 });
-$("mobile-collapse-btn").addEventListener("click", () => setMobileSheetExpanded(false));
+$("mobile-collapse-btn").addEventListener("click", () => setMobileSheetSnap("peek"));
 
-let touchStartY = null;
-$("sheet-pinned-top").addEventListener("touchstart", (e) => {
-  touchStartY = e.touches[0].clientY;
-}, { passive: true });
-$("sheet-pinned-top").addEventListener("touchend", (e) => {
-  if (touchStartY == null) return;
-  const dy = e.changedTouches[0].clientY - touchStartY;
-  if (dy < -25) setMobileSheetExpanded(true);
-  else if (dy > 25) setMobileSheetExpanded(false);
-  touchStartY = null;
-}, { passive: true });
+// 1:1 finger-tracking drag physics (works on pinned top bar AND pull-down from top of scroll list)
+(function wireSmoothBottomSheetDrag() {
+  const sheet = $("sheet-body");
+  const pinnedTop = $("sheet-pinned-top");
+  const fullContent = sheet.querySelector(".sheet-full-content");
+
+  let drag = null;
+
+  function beginDrag(clientY) {
+    if (window.innerWidth > 768 || sheet.classList.contains("is-empty")) return;
+    const heights = getSheetSnapHeights();
+    const startH = sheet.getBoundingClientRect().height || heights.peek;
+    drag = {
+      startY: clientY,
+      startH,
+      lastY: clientY,
+      lastT: performance.now(),
+      vy: 0,
+      moved: false,
+      heights,
+    };
+  }
+
+  function updateDrag(clientY, e) {
+    if (!drag) return;
+    const dy = clientY - drag.startY;
+    if (!drag.moved && Math.abs(dy) < 6) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      sheet.classList.add("dragging");
+      // Reveal full content immediately when dragging up out of peek
+      if (dy < 0 && !sheet.classList.contains("expanded")) {
+        sheet.classList.add("expanded");
+        document.body.classList.add("sheet-raised");
+      }
+    }
+    if (e && e.cancelable) e.preventDefault();
+    const now = performance.now();
+    const dt = Math.max(1, now - drag.lastT);
+    drag.vy = (clientY - drag.lastY) / dt; // positive = dragging down, negative = dragging up
+    drag.lastY = clientY;
+    drag.lastT = now;
+
+    const { peek, full } = drag.heights;
+    let nextH = drag.startH - dy;
+    // Gentle Google-style rubber-band resistance beyond bounds
+    if (nextH < peek) nextH = peek - (peek - nextH) * 0.25;
+    else if (nextH > full) nextH = full + (nextH - full) * 0.22;
+    sheet.style.height = `${Math.round(nextH)}px`;
+  }
+
+  function endDrag() {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    sheet.classList.remove("dragging");
+    if (!d.moved) return;
+
+    const { peek, half, full } = d.heights;
+    const curH = sheet.getBoundingClientRect().height;
+    let target = "peek";
+
+    // Velocity flick wins first; otherwise snap to nearest detent
+    if (d.vy < -0.35) {
+      target = curH < half - 20 ? "half" : "full";
+    } else if (d.vy > 0.35) {
+      target = curH > half + 20 ? "half" : "peek";
+    } else {
+      const dists = [
+        ["peek", Math.abs(curH - peek)],
+        ["half", Math.abs(curH - half)],
+        ["full", Math.abs(curH - full)],
+      ];
+      dists.sort((a, b) => a[1] - b[1]);
+      target = dists[0][0];
+    }
+    setMobileSheetSnap(target);
+  }
+
+  pinnedTop.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1) return;
+    beginDrag(e.touches[0].clientY);
+  }, { passive: true });
+
+  pinnedTop.addEventListener("touchmove", (e) => {
+    if (!drag || e.touches.length !== 1) return;
+    updateDrag(e.touches[0].clientY, e);
+  }, { passive: false });
+
+  pinnedTop.addEventListener("touchend", endDrag, { passive: true });
+  pinnedTop.addEventListener("touchcancel", endDrag, { passive: true });
+
+  // Pull down from top of scrollable sheet content smoothly drags sheet back down
+  if (fullContent) {
+    let scrollStartY = null;
+    fullContent.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1 || window.innerWidth > 768) return;
+      scrollStartY = fullContent.scrollTop <= 0 ? e.touches[0].clientY : null;
+    }, { passive: true });
+
+    fullContent.addEventListener("touchmove", (e) => {
+      if (e.touches.length !== 1) return;
+      const y = e.touches[0].clientY;
+      if (!drag && scrollStartY != null && fullContent.scrollTop <= 0 && y - scrollStartY > 10) {
+        beginDrag(scrollStartY);
+      }
+      if (drag) updateDrag(y, e);
+    }, { passive: false });
+
+    fullContent.addEventListener("touchend", () => {
+      scrollStartY = null;
+      endDrag();
+    }, { passive: true });
+    fullContent.addEventListener("touchcancel", () => {
+      scrollStartY = null;
+      endDrag();
+    }, { passive: true });
+  }
+})();
 
 function syncMobileControlOffsets() {
   if (window.innerWidth > 768) {
     document.querySelector(".map-bottom-left").style.bottom = "";
     document.querySelector(".map-bottom-right").style.bottom = "";
+    $("sheet-body").style.height = "";
+    document.body.classList.remove("sheet-raised");
     return;
   }
   const empty = $("sheet-body").classList.contains("is-empty");
   // Cleared cleanly above the compact MapLibre attribution bar in both states
-  const offset = empty ? "134px" : "202px";
+  const offset = empty ? "134px" : "206px";
   document.querySelector(".map-bottom-left").style.bottom = offset;
   document.querySelector(".map-bottom-right").style.bottom = offset;
+  if (!empty) {
+    setMobileSheetSnap(state.sheetSnap || "peek");
+  }
 }
 
 // Options modal dialog
@@ -731,7 +1151,10 @@ async function planRoundTrip() {
   $("results-section").classList.add("hidden");
   $("mobile-peek-card").classList.add("hidden");
   $("loading-state").classList.remove("hidden");
-  $("sheet-body").classList.remove("is-empty", "expanded");
+  state.sheetSnap = "peek";
+  $("sheet-body").classList.remove("is-empty", "expanded", "dragging");
+  $("sheet-body").style.height = "";
+  document.body.classList.remove("sheet-raised");
   syncMobileControlOffsets();
   $("plan-btn").disabled = true;
 
@@ -1174,6 +1597,7 @@ function renderCallouts() {
 
 function fitActiveRoute() {
   if (!state.response) return;
+  if ($("recenter-fab")) $("recenter-fab").classList.add("hidden-fab");
   const active = getActivePair();
   const fast = state.response.fastest_baseline;
   const bounds = new maplibregl.LngLatBounds();
@@ -1494,6 +1918,15 @@ $("sync-contacts-btn").addEventListener("click", () => {
     client_id: state.googleClientId,
     scope: "https://www.googleapis.com/auth/contacts.readonly",
     hint: state.user ? state.user.email : undefined,
+    error_callback: (err) => {
+      btn.disabled = false;
+      btn.textContent = "Sync Google Contacts";
+      const msg =
+        err && err.type === "popup_closed"
+          ? "Google Contacts popup was closed. You can also use Import CSV from contacts.google.com."
+          : "Google Contacts popup could not open. Allow popups or use Import CSV.";
+      setWhitelistStatus(msg, true);
+    },
     callback: async (tokResp) => {
       if (tokResp.error || !tokResp.access_token) {
         btn.disabled = false;

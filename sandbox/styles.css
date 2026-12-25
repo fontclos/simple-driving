@@ -37,16 +37,22 @@ body {
   height: 100%;
   width: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
   font-family: "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: var(--ink);
   background: #e5e3df;
   -webkit-font-smoothing: antialiased;
 }
 
+button {
+  touch-action: manipulation;
+}
+
 #app {
   position: relative;
   width: 100%;
   height: 100%;
+  overscroll-behavior: none;
 }
 
 /* Full-bleed Map */
@@ -56,6 +62,7 @@ body {
   inset: 0;
   width: 100%;
   height: 100%;
+  touch-action: none;
 }
 
 /* Desktop Left Directions Panel */
@@ -1391,7 +1398,7 @@ input[type="range"] {
     font-size: 0.8rem;
   }
 
-  /* Clean Bottom Sheet with pinned non-scrolling header */
+  /* Clean Bottom Sheet with smooth 3-stop (Peek / Half / Full) 1:1 finger drag */
   .sheet-body {
     position: fixed;
     left: 0;
@@ -1400,15 +1407,22 @@ input[type="range"] {
     border-radius: 18px 18px 0 0;
     box-shadow: 0 -4px 18px rgba(60, 64, 67, 0.22);
     z-index: 25;
-    max-height: 66vh;
+    max-height: 84vh;
     overflow: hidden;
     display: flex;
     flex-direction: column;
     padding-bottom: env(safe-area-inset-bottom);
+    transition: height 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
+    will-change: height;
+  }
+
+  .sheet-body.dragging {
+    transition: none !important;
   }
 
   /* Empty state on mobile: sleek 1-row horizontal quick-pick bar at bottom */
   .sheet-body.is-empty {
+    height: auto !important;
     max-height: 92px;
   }
 
@@ -1449,6 +1463,8 @@ input[type="range"] {
     background: var(--surface);
     border-radius: 18px 18px 0 0;
     z-index: 3;
+    touch-action: none;
+    user-select: none;
   }
 
   .sheet-handle {
@@ -1456,10 +1472,10 @@ input[type="range"] {
     align-items: center;
     justify-content: center;
     width: 100%;
-    padding: 10px 0 5px;
+    padding: 10px 0 6px;
     border: none;
     background: transparent;
-    cursor: pointer;
+    cursor: grab;
   }
 
   .handle-bar {
@@ -1479,7 +1495,7 @@ input[type="range"] {
     display: none;
   }
 
-  /* Expanded state: show compact pinned header bar (no duplicate #1 card!) */
+  /* Expanded (Half or Full) state: show compact pinned header bar */
   .sheet-body.expanded .mobile-peek-card {
     display: none;
   }
@@ -1537,6 +1553,7 @@ input[type="range"] {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    overscroll-behavior-y: contain;
     -webkit-overflow-scrolling: touch;
   }
 
@@ -1551,10 +1568,17 @@ input[type="range"] {
     color: var(--ink-secondary);
   }
 
+  /* Top-right compass sits cleanly below the floating search card on mobile */
+  .map-top-right {
+    top: calc(max(8px, env(safe-area-inset-top)) + 190px);
+    right: 12px;
+  }
+
   /* Floating controls positioned clearly ABOVE compact attribution bar */
   .map-bottom-left {
     left: 12px !important;
     bottom: 136px;
+    transition: opacity 0.2s ease, bottom 0.25s ease;
   }
 
   .layers-card {
@@ -1569,6 +1593,18 @@ input[type="range"] {
   .map-bottom-right {
     right: 12px;
     bottom: 136px;
+    transition: opacity 0.2s ease, bottom 0.25s ease;
+  }
+
+  .map-bottom-right .map-fab {
+    width: 48px;
+    height: 48px;
+  }
+
+  body.sheet-raised .map-bottom-left,
+  body.sheet-raised .map-bottom-right {
+    opacity: 0;
+    pointer-events: none;
   }
 
   .zoom-stack {
@@ -1582,7 +1618,26 @@ input[type="range"] {
   }
 
   body.has-route .maplibregl-ctrl-bottom-right {
-    bottom: 164px !important;
+    bottom: 168px !important;
+  }
+
+  body.sheet-raised .maplibregl-ctrl-bottom-right {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .maplibregl-ctrl-bottom-left {
+    bottom: 96px !important;
+    left: 10px !important;
+  }
+
+  body.has-route .maplibregl-ctrl-bottom-left {
+    bottom: 168px !important;
+  }
+
+  body.sheet-raised .maplibregl-ctrl-bottom-left {
+    opacity: 0;
+    pointer-events: none;
   }
 }
 
@@ -1869,4 +1924,152 @@ input[type="range"] {
 .logout-btn {
   color: #c5221f;
 }
+
+/* Google Maps Touch Controls: Compass, Re-center, Live Blue Dot, Long-Press Ripple & Pin Actions */
+.map-top-right {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.compass-fab,
+.recenter-fab {
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.hidden-fab {
+  opacity: 0 !important;
+  transform: scale(0.84);
+  pointer-events: none !important;
+}
+
+#compass-needle {
+  transition: transform 0.08s linear;
+  transform-origin: center;
+}
+
+.map-fab.active {
+  color: var(--blue);
+}
+
+.recenter-fab {
+  color: var(--blue);
+}
+
+/* Pulsing Google Blue My Location Dot */
+.gmap-user-dot {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #1a73e8;
+  border: 3px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(26, 115, 232, 0.55);
+  cursor: pointer;
+}
+
+.gmap-user-dot::before {
+  content: "";
+  position: absolute;
+  inset: -14px;
+  border-radius: 50%;
+  background: rgba(26, 115, 232, 0.22);
+  animation: gmap-pulse 2.2s ease-out infinite;
+  pointer-events: none;
+}
+
+@keyframes gmap-pulse {
+  0% {
+    transform: scale(0.55);
+    opacity: 0.9;
+  }
+  70% {
+    transform: scale(1.25);
+    opacity: 0.15;
+  }
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+/* Expanding ripple ring on touch long-press */
+.longpress-ripple {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  margin-left: -28px;
+  margin-top: -28px;
+  border-radius: 50%;
+  border: 3px solid rgba(26, 115, 232, 0.85);
+  background: rgba(26, 115, 232, 0.14);
+  pointer-events: none;
+  z-index: 15;
+  opacity: 0;
+  transform: scale(0.35);
+  transition: transform 0.32s ease-out, opacity 0.18s ease;
+}
+
+.longpress-ripple.active {
+  opacity: 1;
+  transform: scale(1.1);
+}
+
+/* Dropped-Pin Google Maps Action Popup (Set Start A / Set Dest B) */
+.pin-action-popup {
+  min-width: 188px;
+}
+
+.pin-action-title {
+  font-weight: 600;
+  font-size: 0.82rem;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+
+.pin-action-btns {
+  display: flex;
+  gap: 6px;
+}
+
+.pin-act-btn {
+  flex: 1;
+  border: 1px solid var(--divider);
+  background: var(--surface-subtle);
+  color: var(--ink);
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pin-act-btn.primary {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #ffffff;
+}
+
+.pin-act-btn:hover {
+  filter: brightness(0.96);
+}
+
+/* Crisp Google-style metric scale bar */
+.maplibregl-ctrl-scale {
+  background: rgba(255, 255, 255, 0.86) !important;
+  border: 1.5px solid #5f6368 !important;
+  border-top: none !important;
+  color: #3c4043 !important;
+  font-size: 10px !important;
+  font-weight: 500 !important;
+  padding: 0 5px !important;
+  border-radius: 0 0 2px 2px !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1) !important;
+}
+
 

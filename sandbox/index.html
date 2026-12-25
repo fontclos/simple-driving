@@ -24,13 +24,14 @@
     />
     <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <link rel="stylesheet" href="styles.css?v=8" />
+    <link rel="stylesheet" href="styles.css?v=9" />
   </head>
   <body>
     <div id="app">
       <!-- Full-bleed Map Canvas -->
       <main id="map-container" aria-label="Interactive route map">
         <div id="map"></div>
+        <div id="longpress-ripple" class="longpress-ripple" aria-hidden="true"></div>
       </main>
 
       <!-- Floating Google-Maps-Style Left Panel (Desktop) / Top Search + Bottom Sheet (Mobile) -->
@@ -251,6 +252,17 @@
         </div>
       </div>
 
+      <!-- Top-right Floating Control (Mobile/Desktop): Auto-appearing Compass (North-up reset) -->
+      <div class="map-top-right">
+        <button id="compass-fab" class="map-fab compass-fab hidden-fab" title="Reset compass to North" aria-label="Reset map orientation to North">
+          <svg id="compass-needle" viewBox="0 0 24 24" width="22" height="22">
+            <polygon points="12,3 15.2,12 12,10.6 8.8,12" fill="#EA4335" />
+            <polygon points="12,21 15.2,12 12,13.4 8.8,12" fill="#9AA0A6" />
+            <circle cx="12" cy="12" r="1.4" fill="#ffffff" stroke="#5f6368" stroke-width="0.6" />
+          </svg>
+        </button>
+      </div>
+
       <!-- Bottom-left Map Controls: Layers Toggle + Compact Legend -->
       <div class="map-bottom-left">
         <button id="layers-btn" class="layers-card" title="Switch map style">
@@ -266,9 +278,15 @@
         </div>
       </div>
 
-      <!-- Bottom-right Map Controls: My Location + Zoom -->
+      <!-- Bottom-right Map Controls: Re-center Route + My Location + Zoom -->
       <div class="map-bottom-right">
-        <button id="gps-fab" class="map-fab" title="Show your location" aria-label="Use my location">
+        <button id="recenter-fab" class="map-fab recenter-fab hidden-fab" title="Re-center on route" aria-label="Re-center on route">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+            <path d="M5 15H3v4c0 1.1.9 2 2 2h4v-2H5v-4zM5 5h4V3H5c-1.1 0-2 .9-2 2v4h2V5zm14-2h-4v2h4v4h2V5c0-1.1-.9-2-2-2zm0 16h-4v2h4c1.1 0 2-.9 2-2v-4h-2v4zM12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4z"/>
+          </svg>
+        </button>
+
+        <button id="gps-fab" class="map-fab" title="Center on your location" aria-label="Center on your location">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
             <path d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3A8.994 8.994 0 0 0 13 3.06V1h-2v2.06A8.994 8.994 0 0 0 3.06 11H1v2h2.06A8.994 8.994 0 0 0 11 20.94V23h2v-2.06A8.994 8.994 0 0 0 20.94 13H23v-2h-2.06zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/>
           </svg>
@@ -363,6 +381,6 @@
       </div>
     </div>
 
-    <script src="app.js?v=9"></script>
+    <script src="app.js?v=10"></script>
   </body>
 </html>

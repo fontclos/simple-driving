@@ -193,33 +193,42 @@ async def _compute_route_leg(
         return None
 
 
-def _fmt_mins_short(seconds: float) -> str:
-    m = max(1, round(seconds / 60.0))
+def _fmt_mins_int(total_mins: int) -> str:
+    m = max(1, total_mins)
     if m < 60:
         return f"{m} min"
     h, rem = divmod(m, 60)
     return f"{h} hr {rem} min" if rem else f"{h} hr"
 
 
+def _leg_pair_mins(out_s: float, ret_s: float) -> int:
+    return max(1, round(out_s / 60.0)) + max(1, round(ret_s / 60.0))
+
+
 def _build_summary(
     rec_total_s: float | None,
     fast_total_s: float,
     same_route: bool,
+    *,
+    rec_total_mins: int | None = None,
+    fast_total_mins: int | None = None,
 ) -> tuple[float | None, str]:
+    fast_m = fast_total_mins if fast_total_mins is not None else max(1, round(fast_total_s / 60.0))
     if rec_total_s is None:
-        return None, f"Fastest with live traffic: {_fmt_mins_short(fast_total_s)}"
+        return None, f"Fastest with live traffic: {_fmt_mins_int(fast_m)}"
+    rec_m = rec_total_mins if rec_total_mins is not None else max(1, round(rec_total_s / 60.0))
     diff_s = round(rec_total_s - fast_total_s, 1)
-    diff_min = round(diff_s / 60.0)
+    diff_min = rec_m - fast_m
     if same_route or diff_min == 0:
-        return diff_s, f"Simplest matches fastest in live traffic ({_fmt_mins_short(fast_total_s)})"
+        return diff_s, f"Simplest matches fastest in live traffic ({_fmt_mins_int(fast_m)})"
     if diff_min < 0:
         return diff_s, (
-            f"Simplest ({_fmt_mins_short(rec_total_s)}) is {abs(diff_min)} min faster "
-            f"than highway baseline ({_fmt_mins_short(fast_total_s)}) in live traffic"
+            f"Simplest ({_fmt_mins_int(rec_m)}) is {abs(diff_min)} min faster "
+            f"than highway baseline ({_fmt_mins_int(fast_m)}) in live traffic"
         )
     return diff_s, (
-        f"Simplest: {_fmt_mins_short(rec_total_s)} vs. Fastest with live traffic: "
-        f"{_fmt_mins_short(fast_total_s)} (+{diff_min} min)"
+        f"Simplest: {_fmt_mins_int(rec_m)} vs. Fastest with live traffic: "
+        f"{_fmt_mins_int(fast_m)} (+{diff_min} min)"
     )
 
 
@@ -298,17 +307,26 @@ async def fetch_live_traffic_comparison(
     fast_static_s = round(fast_out.static_duration_s + fast_ret.static_duration_s, 1)
     fast_delay_s = round(max(0.0, fast_total_s - fast_static_s), 1)
     fast_cong = _classify_congestion(fast_total_s, fast_static_s)
+    fast_total_mins = _leg_pair_mins(fast_out.duration_s, fast_ret.duration_s)
 
     rec_total_s: float | None = None
     rec_delay_s: float | None = None
     rec_cong: str | None = None
+    rec_total_mins: int | None = None
     if rec_out is not None and rec_ret is not None:
         rec_total_s = round(rec_out.duration_s + rec_ret.duration_s, 1)
         rec_static_s = round(rec_out.static_duration_s + rec_ret.static_duration_s, 1)
         rec_delay_s = round(max(0.0, rec_total_s - rec_static_s), 1)
         rec_cong = _classify_congestion(rec_total_s, rec_static_s)
+        rec_total_mins = _leg_pair_mins(rec_out.duration_s, rec_ret.duration_s)
 
-    diff_s, summary = _build_summary(rec_total_s, fast_total_s, same_route)
+    diff_s, summary = _build_summary(
+        rec_total_s,
+        fast_total_s,
+        same_route,
+        rec_total_mins=rec_total_mins,
+        fast_total_mins=fast_total_mins,
+    )
 
     result = LiveTrafficComparison(
         provider="google_routes",

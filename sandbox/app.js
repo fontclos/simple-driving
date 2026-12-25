@@ -754,6 +754,10 @@ async function planRoundTrip() {
       include_traffic: "true",
     });
     const res = await fetch(`/api/roundtrip?${qs.toString()}`, { signal: controller.signal });
+    if (res.status === 401 && state.authRequired) {
+      showAuthGate("Your session expired — please sign in again.");
+      return;
+    }
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: res.statusText }));
       throw new Error(err.detail || `HTTP ${res.status}`);
@@ -1228,10 +1232,338 @@ function hideError() {
   $("error-banner").classList.add("hidden");
 }
 
-// Bootstrap
-async function bootstrap() {
+// --- Google SSO & Owner Contacts Whitelist ---
+state.authRequired = false;
+state.googleClientId = null;
+state.user = null;
+state.whitelistSummary = null;
+state.presetsLoaded = false;
+
+function showAuthError(msg) {
+  const el = $("auth-error");
+  if (!el) return;
+  if (!msg) {
+    el.classList.add("hidden");
+    el.textContent = "";
+    return;
+  }
+  el.textContent = msg;
+  el.classList.remove("hidden");
+}
+
+function showAuthGate(errorMsg = "") {
+  showAuthError(errorMsg);
+  $("auth-gate").classList.remove("hidden");
+  $("account-modal").classList.add("hidden");
+  renderGsiButton();
+}
+
+function hideAuthGate() {
+  $("auth-gate").classList.add("hidden");
+  showAuthError("");
+}
+
+function renderAvatarContent(el, user) {
+  if (user && user.picture) {
+    el.innerHTML = `<img src="${escapeHtml(user.picture)}" alt="" referrerpolicy="no-referrer" />`;
+  } else {
+    const ch = ((user && (user.name || user.email)) || "U").trim().charAt(0).toUpperCase();
+    el.textContent = ch;
+  }
+}
+
+function updateAccountUi() {
+  const btn = $("account-btn");
+  if (!state.authRequired || !state.user) {
+    btn.classList.add("hidden");
+    return;
+  }
+  renderAvatarContent(btn, state.user);
+  btn.title = `${state.user.name || state.user.email} (${state.user.is_owner ? "Owner" : "Invited"})`;
+  btn.classList.remove("hidden");
+
+  renderAvatarContent($("account-avatar-lg"), state.user);
+  $("account-name").textContent = state.user.name || state.user.email;
+  $("account-email").textContent = state.user.email;
+  const badge = $("account-role-badge");
+  badge.textContent = state.user.is_owner ? "Owner" : "Invited";
+  badge.className = `rc-badge ${state.user.is_owner ? "rc-badge-green" : "rc-badge-blue"}`;
+  $("owner-whitelist-section").classList.toggle("hidden", !state.user.is_owner);
+}
+
+let gsiRendered = false;
+
+function renderGsiButton() {
+  if (!state.googleClientId) return;
+  const container = $("gsi-btn-container");
+  if (!container) return;
+
+  const tryInit = (attempt = 0) => {
+    if (window.google && window.google.accounts && window.google.accounts.id) {
+      if (!gsiRendered) {
+        window.google.accounts.id.initialize({
+          client_id: state.googleClientId,
+          callback: handleGoogleCredential,
+        });
+        gsiRendered = true;
+      }
+      container.innerHTML = "";
+      window.google.accounts.id.renderButton(container, {
+        theme: "outline",
+        size: "large",
+        shape: "pill",
+        width: 280,
+        text: "signin_with",
+      });
+      return;
+    }
+    if (attempt < 40) {
+      setTimeout(() => tryInit(attempt + 1), 150);
+    } else {
+      showAuthError("Could not load Google Sign-In script. Check your network connection and reload.");
+    }
+  };
+  tryInit(0);
+}
+
+async function handleGoogleCredential(response) {
+  showAuthError("");
+  try {
+    const res = await fetch("/api/auth/google", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ credential: response.credential }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showAuthError(data.detail || `Sign-in denied (HTTP ${res.status})`);
+      return;
+    }
+    state.user = data;
+    hideAuthGate();
+    updateAccountUi();
+    await loadAppData();
+  } catch {
+    showAuthError("Network error while verifying Google sign-in. Please try again.");
+  }
+}
+
+function setWhitelistStatus(msg, isErr = false) {
+  const el = $("wl-status-msg");
+  if (!msg) {
+    el.classList.add("hidden");
+    el.textContent = "";
+    return;
+  }
+  el.textContent = msg;
+  el.classList.toggle("err", isErr);
+  el.classList.remove("hidden");
+}
+
+function renderWhitelistList() {
+  const summary = state.whitelistSummary;
+  const listEl = $("wl-list");
+  if (!summary || !listEl) return;
+
+  $("wl-count-meta").textContent = `${summary.total_allowed} allowed`;
+  $("wl-sync-meta").textContent = summary.last_synced_utc
+    ? `${summary.synced_count} from Google Contacts · ${summary.manual_count} manual · synced ${summary.last_synced_utc.replace("T", " ").replace("Z", " UTC")}`
+    : `${summary.synced_count} from Google Contacts · ${summary.manual_count} manual · not synced yet`;
+
+  const q = ($("wl-search-input").value || "").trim().toLowerCase();
+  const rows = [];
+  for (const e of summary.manual_emails || []) {
+    rows.push({ email: e, name: "Added manually" });
+  }
+  for (const c of summary.synced_preview || []) {
+    if (!(summary.manual_emails || []).includes(c.email)) {
+      rows.push({ email: c.email, name: c.name || "Google Contact" });
+    }
+  }
+  const filtered = q
+    ? rows.filter((r) => r.email.includes(q) || r.name.toLowerCase().includes(q))
+    : rows;
+
+  if (!filtered.length) {
+    listEl.innerHTML = `<div class="wl-row"><span class="wl-row-name">${
+      rows.length ? "No matching contacts" : "Click “Sync Google Contacts” or add an email above."
+    }</span></div>`;
+    return;
+  }
+
+  listEl.innerHTML = "";
+  for (const item of filtered.slice(0, 120)) {
+    const row = document.createElement("div");
+    row.className = "wl-row";
+    row.innerHTML = `
+      <div class="wl-row-text">
+        <div class="wl-row-email">${escapeHtml(item.email)}</div>
+        <div class="wl-row-name">${escapeHtml(item.name)}</div>
+      </div>
+      <button type="button" class="wl-remove-btn" title="Remove access" aria-label="Remove ${escapeHtml(item.email)}">×</button>
+    `;
+    row.querySelector(".wl-remove-btn").addEventListener("click", async () => {
+      await removeWhitelistEmail(item.email);
+    });
+    listEl.appendChild(row);
+  }
+}
+
+async function fetchWhitelistSummary() {
+  if (!state.user || !state.user.is_owner) return;
+  try {
+    const res = await fetch("/api/admin/whitelist");
+    if (!res.ok) return;
+    state.whitelistSummary = await res.json();
+    renderWhitelistList();
+  } catch {
+    // Ignore transient load error
+  }
+}
+
+async function removeWhitelistEmail(email) {
+  setWhitelistStatus("");
+  try {
+    const res = await fetch("/api/admin/whitelist/remove", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setWhitelistStatus(data.detail || "Could not remove email.", true);
+      return;
+    }
+    state.whitelistSummary = data;
+    renderWhitelistList();
+    setWhitelistStatus(`Removed ${email}`);
+  } catch {
+    setWhitelistStatus("Network error while removing email.", true);
+  }
+}
+
+$("account-btn").addEventListener("click", () => {
+  setWhitelistStatus("");
+  $("account-modal").classList.remove("hidden");
+  if (state.user && state.user.is_owner) fetchWhitelistSummary();
+});
+$("close-account-btn").addEventListener("click", () => $("account-modal").classList.add("hidden"));
+$("account-modal").addEventListener("click", (e) => {
+  if (e.target === $("account-modal")) $("account-modal").classList.add("hidden");
+});
+
+$("wl-search-input").addEventListener("input", renderWhitelistList);
+
+$("wl-add-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = $("wl-add-input");
+  const email = input.value.trim();
+  if (!email) return;
+  setWhitelistStatus("");
+  try {
+    const res = await fetch("/api/admin/whitelist/add", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setWhitelistStatus(data.detail || "Could not add email.", true);
+      return;
+    }
+    input.value = "";
+    state.whitelistSummary = data;
+    renderWhitelistList();
+    setWhitelistStatus(`Added ${email} to whitelist.`);
+  } catch {
+    setWhitelistStatus("Network error while adding email.", true);
+  }
+});
+
+$("sync-contacts-btn").addEventListener("click", () => {
+  if (!state.googleClientId || !(window.google && window.google.accounts && window.google.accounts.oauth2)) {
+    setWhitelistStatus("Google OAuth script not loaded yet — wait a moment and try again.", true);
+    return;
+  }
+  const btn = $("sync-contacts-btn");
+  btn.disabled = true;
+  btn.textContent = "Authorizing…";
+  setWhitelistStatus("");
+
+  const tokenClient = window.google.accounts.oauth2.initTokenClient({
+    client_id: state.googleClientId,
+    scope: "https://www.googleapis.com/auth/contacts.readonly",
+    hint: state.user ? state.user.email : undefined,
+    callback: async (tokResp) => {
+      if (tokResp.error || !tokResp.access_token) {
+        btn.disabled = false;
+        btn.textContent = "Sync Google Contacts";
+        setWhitelistStatus(tokResp.error_description || "Google Contacts authorization was cancelled.", true);
+        return;
+      }
+      btn.textContent = "Syncing contacts…";
+      try {
+        const res = await fetch("/api/admin/sync-contacts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ access_token: tokResp.access_token }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setWhitelistStatus(data.detail || `Sync failed (HTTP ${res.status})`, true);
+        } else {
+          state.whitelistSummary = data;
+          renderWhitelistList();
+          setWhitelistStatus(`Synced ${data.synced_count} Google Contacts (${data.total_allowed} total allowed).`);
+        }
+      } catch {
+        setWhitelistStatus("Network error while syncing Google Contacts.", true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Sync Google Contacts";
+      }
+    },
+  });
+  tokenClient.requestAccessToken({ prompt: "consent" });
+});
+
+$("import-csv-btn").addEventListener("click", () => $("csv-file-input").click());
+$("csv-file-input").addEventListener("change", async (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  setWhitelistStatus("Importing CSV…");
+  try {
+    const csvText = await file.text();
+    const res = await fetch("/api/admin/whitelist/import-csv", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ csv_text: csvText }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setWhitelistStatus(data.detail || "CSV import failed.", true);
+      return;
+    }
+    state.whitelistSummary = data;
+    renderWhitelistList();
+    setWhitelistStatus(`Imported ${data.synced_count} contacts from CSV (${data.total_allowed} total allowed).`);
+  } catch {
+    setWhitelistStatus("Could not read CSV file.", true);
+  }
+});
+
+$("logout-btn").addEventListener("click", async () => {
+  await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+  state.user = null;
+  state.whitelistSummary = null;
+  clearMapRoutes();
+  updateAccountUi();
+  if (state.authRequired) showAuthGate();
+});
+
+async function loadAppData() {
   const dot = $("status-dot");
-  syncMobileControlOffsets();
   try {
     const [healthRes, presetsRes] = await Promise.all([
       fetch("/api/health"),
@@ -1249,10 +1581,15 @@ async function bootstrap() {
       dot.title = "Routing engine starting…";
     }
 
+    if (!presetsRes.ok || state.presetsLoaded) return;
+    state.presetsLoaded = true;
     state.presets = await presetsRes.json();
     const listEl = $("presets-list");
     const mobileStripEl = $("presets-mobile-strip");
     const chipsEl = $("presets-compact");
+    listEl.innerHTML = "";
+    mobileStripEl.innerHTML = "";
+    chipsEl.innerHTML = "";
 
     for (const p of state.presets) {
       const pick = () => {
@@ -1293,6 +1630,33 @@ async function bootstrap() {
     dot.className = "status-dot status-error";
     dot.title = "Backend offline";
   }
+}
+
+// Bootstrap
+async function bootstrap() {
+  syncMobileControlOffsets();
+  try {
+    const [cfgRes, meRes] = await Promise.all([
+      fetch("/api/auth/config"),
+      fetch("/api/auth/me"),
+    ]);
+    const cfg = await cfgRes.json();
+    const me = await meRes.json();
+    state.authRequired = Boolean(cfg.auth_required);
+    state.googleClientId = cfg.client_id || null;
+
+    if (state.authRequired && !me.authenticated) {
+      showAuthGate();
+      return;
+    }
+    if (state.authRequired && me.authenticated) {
+      state.user = me;
+      updateAccountUi();
+    }
+  } catch {
+    // Proceed to health check if auth endpoints unavailable
+  }
+  await loadAppData();
 }
 
 bootstrap();

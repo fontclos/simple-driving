@@ -5,6 +5,10 @@ substitutions:
   _REPO: simple-driving
   _SERVICE: simple-driving
   _ROUTES_SECRET: ""
+  _SESSION_SECRET: ""
+  _OAUTH_CLIENT_ID: ""
+  _OWNER_EMAIL: ""
+  _WHITELIST_BUCKET: ""
 
 options:
   machineType: E2_HIGHCPU_8
@@ -26,10 +30,32 @@ steps:
     args:
       - -c
       - |
-        SECRET_FLAG=""
+        SECRETS=()
         if [ -n "${_ROUTES_SECRET}" ]; then
-          SECRET_FLAG="--set-secrets=GOOGLE_ROUTES_API_KEY=${_ROUTES_SECRET}:latest"
+          SECRETS+=("GOOGLE_ROUTES_API_KEY=${_ROUTES_SECRET}:latest")
         fi
+        if [ -n "${_SESSION_SECRET}" ]; then
+          SECRETS+=("AUTH_SESSION_SECRET=${_SESSION_SECRET}:latest")
+        fi
+        ENVS=()
+        if [ -n "${_OAUTH_CLIENT_ID}" ]; then
+          ENVS+=("GOOGLE_OAUTH_CLIENT_ID=${_OAUTH_CLIENT_ID}")
+        fi
+        if [ -n "${_OWNER_EMAIL}" ]; then
+          ENVS+=("AUTH_OWNER_EMAIL=${_OWNER_EMAIL}")
+        fi
+        if [ -n "${_WHITELIST_BUCKET}" ]; then
+          ENVS+=("AUTH_WHITELIST_BUCKET=${_WHITELIST_BUCKET}")
+        fi
+
+        EXTRA_ARGS=()
+        if [ $${#SECRETS[@]} -gt 0 ]; then
+          IFS=,; EXTRA_ARGS+=("--set-secrets=$${SECRETS[*]}"); unset IFS
+        fi
+        if [ $${#ENVS[@]} -gt 0 ]; then
+          IFS=,; EXTRA_ARGS+=("--update-env-vars=$${ENVS[*]}"); unset IFS
+        fi
+
         gcloud run deploy "${_SERVICE}" \
           --image="${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:latest" \
           --region="${_REGION}" \
@@ -40,7 +66,7 @@ steps:
           --min-instances=0 \
           --max-instances=2 \
           --allow-unauthenticated \
-          $$SECRET_FLAG
+          "$${EXTRA_ARGS[@]}"
 
 images:
   - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:latest"

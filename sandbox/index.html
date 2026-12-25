@@ -23,7 +23,8 @@
       rel="stylesheet"
     />
     <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-    <link rel="stylesheet" href="styles.css?v=7" />
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <link rel="stylesheet" href="styles.css?v=8" />
   </head>
   <body>
     <div id="app">
@@ -47,12 +48,15 @@
               <span id="status-dot" class="status-dot status-loading" title="Checking routing engine…"></span>
             </div>
 
-            <button id="toggle-options" class="icon-pill-btn" aria-expanded="false" title="Route options">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                <path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/>
-              </svg>
-              <span>Options</span>
-            </button>
+            <div class="top-bar-actions">
+              <button id="toggle-options" class="icon-pill-btn" aria-expanded="false" title="Route options">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                  <path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/>
+                </svg>
+                <span>Options</span>
+              </button>
+              <button id="account-btn" class="avatar-btn hidden" title="Account & access" aria-label="Account and access"></button>
+            </div>
           </header>
 
           <!-- A -> B Input Rail -->
@@ -276,8 +280,89 @@
           <button id="zoom-out" class="zoom-btn" title="Zoom out" aria-label="Zoom out">−</button>
         </div>
       </div>
+      <!-- Google Sign-In Gate Overlay (shown when SSO is enabled and user is not signed in) -->
+      <div id="auth-gate" class="auth-gate hidden" role="dialog" aria-modal="true" aria-labelledby="auth-gate-title">
+        <div class="auth-card">
+          <div class="auth-logo">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none">
+              <path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71L12 2z" fill="currentColor" />
+            </svg>
+          </div>
+          <h2 id="auth-gate-title">Simple Driving</h2>
+          <p class="auth-subtitle">
+            Private calm round-trip navigation for Piemonte. Sign in with an invited Google account to continue.
+          </p>
+          <div id="gsi-btn-container" class="gsi-btn-container"></div>
+          <div id="auth-error" class="auth-error hidden" role="alert"></div>
+        </div>
+      </div>
+
+      <!-- Account & Owner Contacts Whitelist Modal -->
+      <div id="account-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="account-modal-title">
+        <div class="modal-card account-card">
+          <div class="modal-header">
+            <h2 id="account-modal-title">Account &amp; Access</h2>
+            <button id="close-account-btn" class="modal-close" aria-label="Close account">×</button>
+          </div>
+
+          <div class="account-profile">
+            <div id="account-avatar-lg" class="account-avatar-lg"></div>
+            <div class="account-info">
+              <div id="account-name" class="account-name"></div>
+              <div id="account-email" class="account-email"></div>
+            </div>
+            <span id="account-role-badge" class="rc-badge rc-badge-blue">Invited</span>
+          </div>
+
+          <!-- Owner-only Google Contacts Whitelist Manager -->
+          <div id="owner-whitelist-section" class="whitelist-section hidden">
+            <div class="whitelist-head">
+              <span class="section-label">Google Contacts Whitelist</span>
+              <span id="wl-count-meta" class="meta-caption"></span>
+            </div>
+            <div id="wl-sync-meta" class="wl-sync-meta"></div>
+
+            <div class="wl-actions">
+              <button id="sync-contacts-btn" type="button" class="go-btn wl-sync-btn">
+                Sync Google Contacts
+              </button>
+              <button id="import-csv-btn" type="button" class="icon-pill-btn" title="Import Google Contacts CSV export">
+                Import CSV
+              </button>
+              <input id="csv-file-input" type="file" accept=".csv,text/csv" class="hidden" />
+            </div>
+
+            <div id="wl-status-msg" class="wl-status-msg hidden"></div>
+
+            <form id="wl-add-form" class="wl-add-form">
+              <input
+                id="wl-add-input"
+                type="email"
+                placeholder="Add an email manually…"
+                autocomplete="off"
+                required
+              />
+              <button type="submit" class="icon-pill-btn">Add</button>
+            </form>
+
+            <input
+              id="wl-search-input"
+              type="text"
+              class="wl-search-input"
+              placeholder="Filter whitelisted contacts…"
+              autocomplete="off"
+            />
+            <div id="wl-list" class="wl-list"></div>
+          </div>
+
+          <div class="options-footer">
+            <span class="meta-caption">Protected by Google SSO</span>
+            <button id="logout-btn" type="button" class="icon-pill-btn logout-btn">Sign out</button>
+          </div>
+        </div>
+      </div>
     </div>
 
-    <script src="app.js?v=8"></script>
+    <script src="app.js?v=9"></script>
   </body>
 </html>

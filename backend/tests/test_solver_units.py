@@ -203,6 +203,53 @@ def test_traffic_helpers_and_long_corridor():
     assert "weekly" in _fallback_notice_for("quota_exceeded").lower()
 
 
+def test_auth_sessions_and_whitelist():
+    import os
+    from auth import (
+        WhitelistStore,
+        parse_contacts_csv,
+        sign_session_token,
+        verify_session_token,
+    )
+
+    os.environ["AUTH_OWNER_EMAIL"] = "owner@example.com"
+    os.environ["AUTH_SESSION_SECRET"] = "unit-test-secret-key-12345"
+
+    tok = sign_session_token("owner@example.com", "Owner Name", "https://pic.test/a.jpg", ttl_s=300)
+    u = verify_session_token(tok)
+    assert u is not None and u.email == "owner@example.com" and u.is_owner is True
+
+    # Tampered token rejected
+    assert verify_session_token(tok + "x") is None
+    # Expired token rejected
+    expired_tok = sign_session_token("owner@example.com", ttl_s=-10)
+    assert verify_session_token(expired_tok) is None
+
+    # Whitelist rules: owner always allowed; synced contacts allowed; removing synced blocks across resync
+    wl = WhitelistStore()
+    assert wl.is_allowed("owner@example.com") is True
+    assert wl.is_allowed("stranger@example.com") is False
+
+    wl.replace_synced_contacts({"friend@example.com": "Best Friend", "ex@example.com": "Old Contact"})
+    assert wl.is_allowed("friend@example.com") is True
+    assert wl.is_allowed("ex@example.com") is True
+
+    wl.remove_email("ex@example.com")
+    assert wl.is_allowed("ex@example.com") is False
+    # Re-syncing contacts keeps blocked email excluded
+    wl.replace_synced_contacts({"friend@example.com": "Best Friend", "ex@example.com": "Old Contact"})
+    assert wl.is_allowed("ex@example.com") is False
+
+    # Manually re-adding unblocks it
+    wl.add_manual_email("ex@example.com")
+    assert wl.is_allowed("ex@example.com") is True
+
+    # Google Contacts CSV parsing
+    csv_sample = "Name,E-mail 1 - Value,E-mail 2 - Value\nMario Rossi,mario@example.it,mario.work@example.it\nGiulia,,giulia@test.org\n"
+    parsed = parse_contacts_csv(csv_sample)
+    assert "mario@example.it" in parsed and "mario.work@example.it" in parsed and "giulia@test.org" in parsed
+
+
 if __name__ == "__main__":
     test_corridor_and_symmetry()
     test_custom_model_structure()
@@ -210,4 +257,5 @@ if __name__ == "__main__":
     test_geocoder_formatting()
     test_ttl_cache_and_quantization()
     test_traffic_helpers_and_long_corridor()
+    test_auth_sessions_and_whitelist()
     print("All backend unit tests passed!")

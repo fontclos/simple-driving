@@ -42,10 +42,10 @@ RUN mkdir -p /app/routing/data /app/routing/custom_models \
     && java -Xmx5500m -Xms1g -jar "/app/routing/data/graphhopper-web-${GH_VERSION}.jar" import /app/routing/config.yml \
     && rm -f /app/routing/data/northern-italy-latest.osm.pbf
 
-# 3. Copy ZTL catalog, backend solver, web UI, and entrypoint
+# 3. Copy ZTL catalog, backend solver, bilingual Web Portal, and entrypoint
 COPY routing/ztl_zones.json /app/routing/ztl_zones.json
 COPY backend/ /app/backend/
-COPY sandbox/ /app/sandbox/
+COPY web/ /app/web/
 COPY deploy/entrypoint.sh /app/deploy/entrypoint.sh
 RUN chmod +x /app/deploy/entrypoint.sh
 

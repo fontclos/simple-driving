@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Simple Driving — Calm, Symmetric Driving for Northern Italy</title>
+    <meta
+      name="description"
+      content="Simple Driving chooses the simplest road and plans your outbound and return trips together across Northern Italy, with time-aware ZTL avoidance and Android Auto."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%231A73E8'/><path d='M10 22 L16 8 L22 22 L16 18.4 Z' fill='%23ffffff'/></svg>"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css?v=1" />
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="/" id="brand-home-link" class="brand-link">
+          <span class="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+              <path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71L12 2z" fill="currentColor" />
+            </svg>
+          </span>
+          <span>Simple Driving</span>
+        </a>
+
+        <nav class="header-nav" aria-label="Primary navigation">
+          <button id="nav-home-btn" class="nav-btn hidden" type="button" data-i18n="nav_portal">App &amp; Download</button>
+          <button id="nav-admin-btn" class="nav-btn hidden" type="button" data-i18n="nav_admin">Admin KPIs</button>
+          <button id="nav-signin-btn" class="btn btn-primary btn-sm" type="button" data-i18n="nav_signin">Sign in</button>
+          <button id="nav-signout-btn" class="nav-btn hidden" type="button" data-i18n="nav_signout">Sign out</button>
+          <button id="lang-toggle-btn" class="lang-toggle" type="button" aria-label="Switch language">EN</button>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <!-- VIEW 1: Public Teaser Landing Page (/) -->
+      <div id="view-landing">
+        <section class="hero-section">
+          <div class="container hero-grid">
+            <div>
+              <div class="hero-eyebrow" data-i18n="hero_eyebrow">Android &amp; Android Auto · Northern Italy</div>
+              <h1 class="hero-title" data-i18n="hero_title">Drive the simplest route. Take the same road home.</h1>
+              <p class="hero-subtitle" data-i18n="hero_subtitle">
+                Simple Driving skips stressful multi-lane merges, tricky left turns, narrow backroads, and active Italian ZTLs — planning your outbound and return trips together so the drive back always feels familiar.
+              </p>
+              <div class="hero-actions">
+                <button id="hero-signin-btn" class="btn btn-primary" type="button" data-i18n="hero_cta_primary">
+                  Private Beta — Sign in
+                </button>
+                <a href="#features" class="btn btn-secondary" data-i18n="hero_cta_secondary">Explore features</a>
+              </div>
+              <p class="hero-footnote" data-i18n="hero_footnote">
+                Access is currently by personal invite. Have an invite email? Open the link inside to register and download the Android app.
+              </p>
+            </div>
+
+            <div class="showcase-frame" aria-label="Simple Driving Android and Android Auto preview">
+              <svg class="showcase-svg" viewBox="0 0 520 350" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <linearGradient id="mapBg" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#eef3ec" />
+                    <stop offset="55%" stop-color="#f6f4ee" />
+                    <stop offset="100%" stop-color="#e8f0f8" />
+                  </linearGradient>
+                </defs>
+                <rect width="520" height="350" rx="12" fill="url(#mapBg)" />
+                <!-- Stylized river & Alpine/Langhe contour hints -->
+                <path d="M0 240 C120 225, 220 275, 360 250 C440 235, 480 265, 520 255" fill="none" stroke="#c8dff8" stroke-width="14" stroke-linecap="round" />
+                <!-- Fastest stressful gray motorway baseline -->
+                <path d="M68 92 C145 72, 230 148, 305 142 C365 138, 412 195, 444 256" fill="none" stroke="#b0b7bf" stroke-width="6" stroke-dasharray="9 6" stroke-linecap="round" />
+                <!-- Active ZTL avoided zone (clearly above-left of the blue route) -->
+                <polygon points="30,36 92,30 100,68 34,74" fill="#c5221f" fill-opacity="0.14" stroke="#c5221f" stroke-width="2" stroke-dasharray="4 3" />
+                <text x="36" y="24" font-family="Inter, sans-serif" font-size="10.5" font-weight="700" fill="#c5221f">ZTL avoided</text>
+                <!-- Simple Symmetric Shared A<->B Google Blue Corridor -->
+                <path d="M68 92 C110 150, 178 198, 266 218 C340 234, 396 236, 444 256" fill="none" stroke="#1557b0" stroke-width="11" stroke-linecap="round" />
+                <path d="M68 92 C110 150, 178 198, 266 218 C340 234, 396 236, 444 256" fill="none" stroke="#4285f4" stroke-width="7" stroke-linecap="round" />
+                <!-- Origin A & Destination B pins -->
+                <circle cx="68" cy="92" r="8" fill="#ffffff" stroke="#1b1f24" stroke-width="4" />
+                <text x="84" y="88" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="700" fill="#1b1f24">Torino (A)</text>
+                <circle cx="444" cy="256" r="9" fill="#c5221f" stroke="#ffffff" stroke-width="3" />
+                <text x="380" y="282" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="700" fill="#1b1f24">Alba (B)</text>
+                <!-- Android Auto Top Green Turn Banner Mock -->
+                <rect x="242" y="18" width="258" height="66" rx="14" fill="#137333" />
+                <text x="262" y="45" font-family="Plus Jakarta Sans, sans-serif" font-size="18" font-weight="700" fill="#ffffff">250 m · 2nd exit</text>
+                <text x="262" y="66" font-family="Inter, sans-serif" font-size="12" fill="#e6f4ea">Stay on SR29 toward Alba · Calm</text>
+                <!-- Italian Speed Limit + Return Ready Chip -->
+                <circle cx="48" cy="296" r="22" fill="#ffffff" stroke="#c5221f" stroke-width="5" />
+                <text x="48" y="302" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="15" font-weight="700" fill="#1b1f24">70</text>
+                <rect x="86" y="278" width="194" height="36" rx="18" fill="#1a73e8" />
+                <text x="183" y="300" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#ffffff">Return leg B → A cached ✓</text>
+              </svg>
+              <div class="showcase-caption">
+                <span data-i18n="showcase_route">Torino ↔ Alba · Simplest Symmetric</span>
+                <span class="showcase-metric" data-i18n="showcase_metric">98% same road back · 0 ZTLs</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="features" class="section">
+          <div class="container">
+            <div class="section-header">
+              <h2 data-i18n="features_heading">Built for calm, predictable everyday driving</h2>
+              <p data-i18n="features_sub">
+                Designed from the ground up for Northern Italy's roads, roundabouts, tunnels, and historic city centers.
+              </p>
+            </div>
+
+            <div class="features-grid">
+              <article class="feature-card">
+                <div class="feature-num">01</div>
+                <h3 data-i18n="f1_title">Simplest, not just fastest</h3>
+                <p data-i18n="f1_desc">Minimizes stressful merges, left turns across traffic, narrow 1-lane shortcuts, and steep hairpins while keeping travel times truthful with live traffic.</p>
+              </article>
+
+              <article class="feature-card">
+                <div class="feature-num">02</div>
+                <h3 data-i18n="f2_title">Same familiar road back</h3>
+                <p data-i18n="f2_desc">Plans outbound A→B and return B→A together as a matched pair. Hours after parking, tap one button to drive home on the exact road you already know.</p>
+              </article>
+
+              <article class="feature-card">
+                <div class="feature-num">03</div>
+                <h3 data-i18n="f3_title">Time-aware Italian ZTLs</h3>
+                <p data-i18n="f3_desc">Checks weekday, evening, holiday, and patron-saint ZTL schedules across Northern Italy for both departure and return times, warning you if your destination is inside an active zone.</p>
+              </article>
+
+              <article class="feature-card">
+                <div class="feature-num">04</div>
+                <h3 data-i18n="f4_title">Native Android Auto &amp; 3D HUD</h3>
+                <p data-i18n="f4_desc">Full turn-by-turn guidance on your car's head unit and instrument cluster, with roundabout exit numbers, speed limits, autovelox alerts, and calm Italian/English voice prompts.</p>
+              </article>
+
+              <article class="feature-card">
+                <div class="feature-num">05</div>
+                <h3 data-i18n="f5_title">Tunnel &amp; valley resilience</h3>
+                <p data-i18n="f5_desc">Automatically caches your active A↔B corridor map tiles on your phone before you roll out, with smooth tunnel dead-reckoning and automatic dark night mode.</p>
+              </article>
+
+              <article class="feature-card">
+                <div class="feature-num">06</div>
+                <h3 data-i18n="f6_title">Privacy-first by design</h3>
+                <p data-i18n="f6_desc">Zero ad tracking, zero raw GPS history stored on servers, and no home addresses uploaded. Saved places stay strictly on your Android device.</p>
+              </article>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- VIEW 2: Sign In (/login) -->
+      <section id="view-login" class="auth-section hidden">
+        <div class="container">
+          <div class="auth-card">
+            <h1 data-i18n="login_title">Sign in to Simple Driving</h1>
+            <p class="auth-desc" data-i18n="login_desc">Sign in with your invited account to access Google Play Internal Testing and download the Android APK.</p>
+
+            <div id="login-alert" class="alert alert-error hidden"></div>
+            <div id="login-gsi-container" class="gsi-wrap"></div>
+            <div class="or-divider" data-i18n="or_email">or sign in with email</div>
+
+            <form id="login-form">
+              <div class="field">
+                <label for="login-email">Email</label>
+                <input id="login-email" type="email" required autocomplete="email" placeholder="you@example.com" />
+              </div>
+              <div class="field">
+                <label for="login-password">Password</label>
+                <input id="login-password" type="password" required autocomplete="current-password" placeholder="••••••••" />
+              </div>
+              <button id="login-submit-btn" class="btn btn-primary" style="width: 100%" type="submit" data-i18n="login_btn">Sign in</button>
+            </form>
+
+            <div class="auth-footer-links">
+              <a href="/reset-password" id="goto-forgot-link" data-i18n="forgot_pw">Forgot password?</a>
+              <a href="/" id="back-landing-link" data-i18n="back_home">Back to overview</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: Invite Registration (/invite?token=...) -->
+      <section id="view-invite" class="auth-section hidden">
+        <div class="container">
+          <div class="auth-card">
+            <h1 data-i18n="invite_title">Complete your registration</h1>
+            <p id="invite-subtitle" class="auth-desc" data-i18n="invite_checking">Validating your invite link…</p>
+
+            <div id="invite-alert" class="alert hidden"></div>
+
+            <div id="invite-form-wrap" class="hidden">
+              <div id="invite-gsi-container" class="gsi-wrap"></div>
+              <div class="or-divider" data-i18n="or_set_password">or register with a password</div>
+
+              <form id="invite-register-form">
+                <div class="field">
+                  <label for="invite-email">Email</label>
+                  <input id="invite-email" type="email" readonly />
+                </div>
+                <div class="field">
+                  <label for="invite-name" data-i18n="label_name">Your name</label>
+                  <input id="invite-name" type="text" required autocomplete="name" placeholder="Marco Rossi" />
+                </div>
+                <div class="field">
+                  <label for="invite-password" data-i18n="label_choose_pw">Choose a password (min 8 chars)</label>
+                  <input id="invite-password" type="password" required minlength="8" autocomplete="new-password" />
+                </div>
+                <button id="invite-submit-btn" class="btn btn-primary" style="width: 100%" type="submit" data-i18n="invite_btn">
+                  Create account &amp; continue
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: Forgot / Reset Password (/reset-password) -->
+      <section id="view-reset" class="auth-section hidden">
+        <div class="container">
+          <div class="auth-card">
+            <h1 data-i18n="reset_title">Reset password</h1>
+            <p class="auth-desc" id="reset-desc" data-i18n="reset_desc_req">Enter your account email and we'll send a 1-hour password reset link.</p>
+            <div id="reset-alert" class="alert hidden"></div>
+
+            <form id="forgot-form">
+              <div class="field">
+                <label for="forgot-email">Email</label>
+                <input id="forgot-email" type="email" required autocomplete="email" />
+              </div>
+              <button class="btn btn-primary" style="width: 100%" type="submit" data-i18n="send_reset_btn">Send reset link</button>
+            </form>
+
+            <form id="complete-reset-form" class="hidden">
+              <div class="field">
+                <label for="new-password" data-i18n="label_new_pw">New password (min 8 chars)</label>
+                <input id="new-password" type="password" required minlength="8" autocomplete="new-password" />
+              </div>
+              <button class="btn btn-primary" style="width: 100%" type="submit" data-i18n="save_new_pw_btn">Save new password</button>
+            </form>
+
+            <div class="auth-footer-links">
+              <a href="/login" id="reset-back-login" data-i18n="back_login">Back to Sign in</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 5: Authenticated Member Portal (/home) -->
+      <section id="view-portal" class="portal-section hidden">
+        <div class="container">
+          <div class="portal-top">
+            <div>
+              <h1 id="portal-welcome">Welcome to Simple Driving</h1>
+              <p class="portal-sub" data-i18n="portal_sub">Install the Android app for Northern Italy, Android Auto, and live calm routing.</p>
+            </div>
+            <button id="portal-admin-shortcut" class="btn btn-secondary btn-sm hidden" type="button" data-i18n="open_admin">Open Admin KPIs</button>
+          </div>
+
+          <div class="portal-grid">
+            <div>
+              <div class="panel-card">
+                <h2 data-i18n="dl_heading">Get Simple Driving for Android</h2>
+                <p class="muted" data-i18n="dl_desc">
+                  Google Play Internal Testing is recommended for automatic updates and seamless Android Auto approval on your car head unit. A signed direct APK backup is also available below.
+                </p>
+
+                <div class="download-actions">
+                  <a id="play-install-btn" class="btn btn-primary hidden" target="_blank" rel="noopener" data-i18n="play_cta">
+                    Join Google Play Internal Testing
+                  </a>
+                  <a id="apk-download-btn" class="btn btn-secondary hidden" data-i18n="apk_cta">
+                    Download Signed APK
+                  </a>
+                  <span id="no-release-pill" class="badge badge-amber hidden" data-i18n="release_pending">
+                    APK v1.0.0 is being finalized — check back shortly
+                  </span>
+                </div>
+
+                <div id="release-meta-box" class="release-meta hidden">
+                  <div><strong data-i18n="meta_version">Version:</strong> <span id="meta-version-val"></span></div>
+                  <div><strong data-i18n="meta_notes">Release notes:</strong> <span id="meta-notes-val"></span></div>
+                  <div id="meta-sha-row"><strong data-i18n="meta_sha">APK SHA-256:</strong> <span id="meta-sha-val" class="mono"></span></div>
+                </div>
+              </div>
+
+              <div class="panel-card">
+                <h2 data-i18n="setup_heading">Quick Start &amp; Android Auto Guide</h2>
+                <ol class="guide-steps">
+                  <li data-i18n="step_1"><strong>Sign in on your phone:</strong> Open Simple Driving and log in with Google or your invited email &amp; password.</li>
+                  <li data-i18n="step_2"><strong>Plan A ↔ B together:</strong> Pick your destination and calmness preset (Calm / Balanced / Fast+Sym). Active Northern Italy ZTLs are avoided automatically for both legs.</li>
+                  <li data-i18n="step_3"><strong>Connect to Android Auto:</strong> Plug into your car (or connect wirelessly) — Simple Driving appears right in your car's Navigation apps with live turn cards and cluster guidance.</li>
+                  <li data-i18n="step_4"><strong>Drive home on the same road:</strong> Hours after parking, tap <strong>Start Return Trip</strong> on your phone or car screen.</li>
+                </ol>
+              </div>
+            </div>
+
+            <div>
+              <div class="panel-card">
+                <h2 data-i18n="fb_heading">Report a Route or ZTL Issue</h2>
+                <p class="muted" style="margin-bottom: 14px" data-i18n="fb_desc">
+                  Spotted a changed ZTL schedule, narrow road, or routing glitch in Northern Italy? Send it straight to the admin queue.
+                </p>
+                <div id="fb-alert" class="alert hidden"></div>
+                <form id="portal-feedback-form">
+                  <div class="field">
+                    <label for="fb-category" data-i18n="fb_cat">Category</label>
+                    <select id="fb-category">
+                      <option value="route_issue" data-i18n="fb_opt_route">Route / Simplicity</option>
+                      <option value="ztl_error">ZTL Schedule / Zone</option>
+                      <option value="crash" data-i18n="fb_opt_crash">App / Android Auto bug</option>
+                      <option value="other" data-i18n="fb_opt_other">Other</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="fb-corridor" data-i18n="fb_corridor">Corridor (optional)</label>
+                    <input id="fb-corridor" type="text" placeholder="Torino ↔ Alba" />
+                  </div>
+                  <div class="field">
+                    <label for="fb-message" data-i18n="fb_msg">Details</label>
+                    <textarea id="fb-message" rows="3" required minlength="3"></textarea>
+                  </div>
+                  <button class="btn btn-primary btn-sm" type="submit" data-i18n="fb_send">Send report</button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 6: Admin KPI & Management Portal (/admin) -->
+      <section id="view-admin" class="portal-section hidden">
+        <div class="container">
+          <div class="admin-header-bar">
+            <div>
+              <h1 data-i18n="admin_title">Admin KPIs &amp; Operations</h1>
+              <p class="portal-sub" id="admin-meta-sub">Privacy-first aggregate telemetry · Firestore</p>
+            </div>
+            <div style="display: flex; align-items: center; gap: 10px">
+              <div class="window-pills" role="group" aria-label="KPI window">
+                <button class="pill-btn" data-days="7" type="button">7d</button>
+                <button class="pill-btn active" data-days="30" type="button">30d</button>
+                <button class="pill-btn" data-days="90" type="button">90d</button>
+              </div>
+              <button id="admin-refresh-btn" class="btn btn-secondary btn-sm" type="button" data-i18n="refresh_btn">Refresh</button>
+            </div>
+          </div>
+
+          <div id="admin-alert" class="alert hidden"></div>
+
+          <!-- KPI Summary Cards (4 Core Groups) -->
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label" data-i18n="kpi_users">Users &amp; Activity</div>
+              <div id="kpi-active-users" class="kpi-value">—</div>
+              <div id="kpi-users-sub" class="kpi-sub">DAU / WAU / MAU · Pending invites</div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-label" data-i18n="kpi_routes">Routes &amp; Latency</div>
+              <div id="kpi-routes-planned" class="kpi-value">—</div>
+              <div id="kpi-routes-sub" class="kpi-sub">Cache hit · Avg latency · Errors</div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-label" data-i18n="kpi_quality">Simple Driving Quality</div>
+              <div id="kpi-simplest-pct" class="kpi-value good">—</div>
+              <div id="kpi-quality-sub" class="kpi-sub">Avg symmetry · ZTL blocks · Reroutes</div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-label" data-i18n="kpi_downloads">APK Downloads &amp; Issues</div>
+              <div id="kpi-apk-downloads" class="kpi-value">—</div>
+              <div id="kpi-downloads-sub" class="kpi-sub">Open feedback · Versions</div>
+            </div>
+          </div>
+
+          <!-- Row 1: Weekly Traffic Budget Control + Daily Activity Chart -->
+          <div class="admin-two-col">
+            <div class="panel-card">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px">
+                <h2 data-i18n="budget_title">Weekly Live-Traffic Budget</h2>
+                <span id="traffic-state-badge" class="badge badge-green">Live</span>
+              </div>
+              <p class="muted" id="budget-summary-text">Loading weekly Google Routes API usage…</p>
+              <div class="budget-bar-track">
+                <div id="budget-bar-fill" class="budget-bar-fill" style="width: 0%"></div>
+              </div>
+              <div style="display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--ink-muted); margin-bottom: 14px">
+                <span id="budget-used-label">0 calls</span>
+                <span id="budget-cap-label">1,690 cap (~$25/mo max)</span>
+              </div>
+
+              <div class="inline-form">
+                <button id="toggle-traffic-pause-btn" class="btn btn-secondary btn-sm" type="button">Pause Live Traffic</button>
+                <input id="admin-weekly-cap-input" type="number" min="0" max="20000" step="50" placeholder="Weekly cap" style="max-width: 130px" />
+                <button id="save-budget-cap-btn" class="btn btn-primary btn-sm" type="button" data-i18n="save_btn">Save</button>
+              </div>
+              <div class="inline-form" style="margin-top: 8px">
+                <input id="admin-play-url-input" type="url" placeholder="https://play.google.com/apps/internaltest/..." />
+                <button id="save-play-url-btn" class="btn btn-secondary btn-sm" type="button" data-i18n="save_play_btn">Save Play URL</button>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <h2 data-i18n="trend_title">Daily Activity &amp; Version Adoption</h2>
+              <p class="muted" id="version-adoption-text">Routes planned per day across the selected window.</p>
+              <div id="daily-chart-box" class="chart-box"></div>
+            </div>
+          </div>
+
+          <!-- Row 2: Invite Manager + Registered Users -->
+          <div class="admin-two-col">
+            <div class="panel-card">
+              <h2 data-i18n="invites_title">Invite Beta Users</h2>
+              <p class="muted" data-i18n="invites_desc">Add an email to send an invite link for SSO or password registration.</p>
+
+              <form id="admin-invite-form" class="inline-form">
+                <input id="admin-invite-email" type="email" required placeholder="friend@example.com" />
+                <select id="admin-invite-lang">
+                  <option value="it">IT</option>
+                  <option value="en">EN</option>
+                </select>
+                <button id="admin-send-invite-btn" class="btn btn-primary btn-sm" type="submit" data-i18n="send_invite_btn">Send invite</button>
+              </form>
+
+              <div id="admin-invite-result" class="invite-result-box hidden">
+                <div id="admin-invite-msg"></div>
+                <div style="display: flex; gap: 8px; align-items: center">
+                  <input id="admin-invite-url-copy" type="text" readonly style="flex: 1; padding: 6px 8px; border-radius: 6px; border: 1px solid #a8dab5; font-size: 0.78rem" />
+                  <button id="copy-invite-url-btn" class="btn btn-secondary btn-xs" type="button">Copy</button>
+                </div>
+              </div>
+
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Email</th>
+                      <th>Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="admin-invites-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <h2 data-i18n="users_title">Registered Users</h2>
+              <p class="muted" style="margin-bottom: 12px" data-i18n="users_desc">Manage active accounts, app versions, and per-user route counts.</p>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>User</th>
+                      <th>Routes</th>
+                      <th>App</th>
+                      <th>Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="admin-users-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Row 3: Feedback & Route Issues Queue -->
+          <div class="panel-card">
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px">
+              <div>
+                <h2 data-i18n="queue_title">User Feedback &amp; Route Issues Queue</h2>
+                <p class="muted" data-i18n="queue_desc">Reports submitted from Android and the web portal.</p>
+              </div>
+              <div class="window-pills">
+                <button class="pill-btn active" data-fb-filter="open" type="button">Open</button>
+                <button class="pill-btn" data-fb-filter="resolved" type="button">Resolved</button>
+                <button class="pill-btn" data-fb-filter="all" type="button">All</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Category</th>
+                    <th>Message</th>
+                    <th>Corridor / Version</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-feedback-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span>Simple Driving · Northern Italy Beta</span>
+        <span data-i18n="footer_privacy">Privacy-first telemetry · Zero raw GPS tracks stored on server</span>
+      </div>
+    </footer>
+
+    <script src="/app.js?v=1"></script>
+  </body>
+</html>

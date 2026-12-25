@@ -8,7 +8,7 @@ from typing import Any
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -56,7 +56,7 @@ from traffic import TRAFFIC_CACHE, WEEKLY_BUDGET, is_traffic_enabled
 from ztl import load_ztl_zones, parse_rome_time
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-SANDBOX_DIR = ROOT_DIR / "sandbox"
+WEB_DIR = ROOT_DIR / "web"
 
 app = FastAPI(
     title="Simple Driving — Northern Italy Round-Trip & Navigation API",
@@ -75,7 +75,7 @@ app.add_middleware(
 async def no_cache_ui_assets(request, call_next):
     response = await call_next(request)
     path = request.url.path
-    if path == "/" or path.endswith((".html", ".css", ".js")):
+    if path in ("/", "/login", "/invite", "/reset-password", "/home", "/admin") or path.endswith((".html", ".css", ".js")):
         response.headers["Cache-Control"] = "no-cache, must-revalidate"
     return response
 
@@ -968,9 +968,17 @@ async def reverse(
         raise HTTPException(status_code=502, detail=f"Reverse geocoding error: {exc}") from exc
 
 
-# Serve interactive MapLibre sandbox at / (will transition to bilingual landing portal in Phase 5)
-if SANDBOX_DIR.exists():
-    app.mount("/", StaticFiles(directory=str(SANDBOX_DIR), html=True), name="sandbox")
+# Serve bilingual Simple Driving Web Portal (Landing, Invite Registration, Download Hub & Admin KPIs)
+if WEB_DIR.exists():
+    @app.get("/login", include_in_schema=False)
+    @app.get("/invite", include_in_schema=False)
+    @app.get("/reset-password", include_in_schema=False)
+    @app.get("/home", include_in_schema=False)
+    @app.get("/admin", include_in_schema=False)
+    async def serve_portal_spa() -> FileResponse:
+        return FileResponse(WEB_DIR / "index.html")
+
+    app.mount("/", StaticFiles(directory=str(WEB_DIR), html=True), name="web")
 
 
 if __name__ == "__main__":

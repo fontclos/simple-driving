@@ -28,8 +28,8 @@ android {
         applicationId = "com.simpledriving.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = propOrEnv("APP_VERSION_CODE", "1").toIntOrNull() ?: 1
+        versionName = propOrEnv("APP_VERSION_NAME", "1.0.0")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
@@ -40,10 +40,25 @@ android {
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleClientId\"")
     }
 
+    val keystorePath = propOrEnv("KEYSTORE_FILE", "")
+    signingConfigs {
+        if (keystorePath.isNotBlank() && file(keystorePath).exists()) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = propOrEnv("KEYSTORE_PASSWORD", "")
+                keyAlias = propOrEnv("KEY_ALIAS", "simpledriving")
+                keyPassword = propOrEnv("KEY_PASSWORD", "")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            if (signingConfigs.findByName("release") != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -90,6 +105,11 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+
+    // Android for Cars App Library (Android Auto Navigation + Map Surface)
+    val carAppVersion = "1.7.0"
+    implementation("androidx.car.app:app:$carAppVersion")
+    implementation("androidx.car.app:app-projected:$carAppVersion")
 
     // MapLibre Native Android SDK (vector map rendering + offline corridor tile cache)
     implementation("org.maplibre.gl:android-sdk:11.6.1")

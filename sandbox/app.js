@@ -290,6 +290,8 @@ function clearMapRoutes() {
   }
   document.body.classList.remove("has-route");
   $("results-section").classList.add("hidden");
+  $("mobile-peek-card").classList.add("hidden");
+  $("mobile-peek-card").innerHTML = "";
   $("corridor-legend").classList.add("hidden");
   $("empty-state").classList.remove("hidden");
   $("sheet-body").classList.add("is-empty");
@@ -398,7 +400,8 @@ $("layers-btn").addEventListener("click", () => {
   state.mapStyleKey = state.mapStyleKey === "bright" ? "clean" : "bright";
   $("layers-label").textContent = state.mapStyleKey === "bright" ? "Clean" : "Default";
   state.mapReady = false;
-  map.setStyle(MAP_STYLES[state.mapStyleKey]);
+  // Disable style diffing so MapLibre performs a full reload and always emits style.load
+  map.setStyle(MAP_STYLES[state.mapStyleKey], { diff: false });
 });
 
 // Desktop panel collapse
@@ -712,6 +715,7 @@ async function planRoundTrip() {
   closeStepPopup();
   $("empty-state").classList.add("hidden");
   $("results-section").classList.add("hidden");
+  $("mobile-peek-card").classList.add("hidden");
   $("loading-state").classList.remove("hidden");
   $("sheet-body").classList.remove("is-empty", "expanded");
   syncMobileControlOffsets();
@@ -752,6 +756,7 @@ async function planRoundTrip() {
       syncMobileControlOffsets();
     } else {
       $("results-section").classList.remove("hidden");
+      $("mobile-peek-card").classList.remove("hidden");
     }
   } finally {
     if (state.inflightAbort === controller) {
@@ -811,6 +816,7 @@ function renderResults(shouldFit = true) {
   document.body.classList.add("has-route");
   $("empty-state").classList.add("hidden");
   $("results-section").classList.remove("hidden");
+  $("mobile-peek-card").classList.remove("hidden");
   $("corridor-legend").classList.remove("hidden");
   $("sheet-body").classList.remove("is-empty");
   syncMobileControlOffsets();

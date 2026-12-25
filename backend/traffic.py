@@ -18,9 +18,19 @@ from models import (
     TrafficLegEstimate,
 )
 
+from collections import deque
+import threading
+import time
+import urllib.parse
+
 ROUTES_API_URL = "https://routes.googleapis.com/directions/v2:computeRoutes"
 TRAFFIC_CACHE_TTL_S = float(os.environ.get("TRAFFIC_CACHE_TTL_S", "180"))
 TRAFFIC_TIMEOUT_S = float(os.environ.get("TRAFFIC_TIMEOUT_S", "4.5"))
+
+# Weekly cap for <= $25/month max on Compute Routes Pro (5,000 free + 2,500 paid = 7,500/mo -> 1,690/week)
+WEEKLY_ROUTES_CAP = int(os.environ.get("TRAFFIC_WEEKLY_CAP", "1690"))
+_WINDOW_S = 7 * 24 * 3600.0
+_MONITORING_SYNC_INTERVAL_S = 180.0
 
 # Cache tuple: (LiveTrafficComparison, per_pair_estimates_by_id)
 TRAFFIC_CACHE: TTLCache[tuple[LiveTrafficComparison, dict[str, tuple[TrafficLegEstimate, TrafficLegEstimate]]]] = TTLCache(
@@ -29,6 +39,128 @@ TRAFFIC_CACHE: TTLCache[tuple[LiveTrafficComparison, dict[str, tuple[TrafficLegE
 )
 
 _TRAFFIC_CLIENT: httpx.AsyncClient | None = None
+
+
+class _WeeklyBudgetTracker:
+    """
+    Rolling 7-day call cap tracker.
+    On Cloud Run, periodically syncs with Google Cloud Monitoring's authoritative 7-day
+    `routes.googleapis.com` request count via the metadata server so the weekly cap
+    survives scale-to-zero restarts and multiple instances at $0 extra cost.
+    """
+
+    def __init__(self, cap: int = WEEKLY_ROUTES_CAP) -> None:
+        self.cap = max(0, cap)
+        self._lock = threading.Lock()
+        self._local_ts: deque[float] = deque()
+        self._mon_base_count = 0
+        self._calls_since_sync = 0
+        self._last_sync_mono = 0.0
+        self._sync_in_progress = False
+        self._project_id: str | None = os.environ.get("GOOGLE_CLOUD_PROJECT") or None
+
+    def _prune_locked(self, now: float) -> None:
+        cutoff = now - _WINDOW_S
+        while self._local_ts and self._local_ts[0] < cutoff:
+            self._local_ts.popleft()
+
+    def used_7d(self) -> int:
+        now = time.time()
+        with self._lock:
+            self._prune_locked(now)
+            return max(len(self._local_ts), self._mon_base_count + self._calls_since_sync)
+
+    def can_spend(self, planned_calls: int) -> bool:
+        if self.cap <= 0:
+            return False
+        return (self.used_7d() + planned_calls) <= self.cap
+
+    def record_calls(self, count: int) -> None:
+        if count <= 0:
+            return
+        now = time.time()
+        with self._lock:
+            self._prune_locked(now)
+            for _ in range(count):
+                self._local_ts.append(now)
+            self._calls_since_sync += count
+
+    def snapshot(self) -> dict[str, int]:
+        used = self.used_7d()
+        return {
+            "used_7d": used,
+            "limit_7d": self.cap,
+            "remaining_7d": max(0, self.cap - used),
+        }
+
+    async def maybe_sync_cloud_monitoring(self, client: httpx.AsyncClient) -> None:
+        """Refresh authoritative 7-day count from Cloud Monitoring every 3 minutes when on GCP."""
+        now_mono = time.monotonic()
+        with self._lock:
+            if self._sync_in_progress or (now_mono - self._last_sync_mono) < _MONITORING_SYNC_INTERVAL_S:
+                return
+            self._sync_in_progress = True
+
+        try:
+            meta_hdr = {"Metadata-Flavor": "Google"}
+            if not self._project_id:
+                r_proj = await client.get(
+                    "http://metadata.google.internal/computeMetadata/v1/project/project-id",
+                    headers=meta_hdr,
+                    timeout=1.2,
+                )
+                if r_proj.status_code != 200:
+                    return
+                self._project_id = r_proj.text.strip()
+
+            r_tok = await client.get(
+                "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
+                headers=meta_hdr,
+                timeout=1.2,
+            )
+            if r_tok.status_code != 200:
+                return
+            access_token = r_tok.json().get("access_token")
+            if not access_token:
+                return
+
+            now_utc = datetime.now(timezone.utc)
+            from datetime import timedelta
+            start_iso = (now_utc - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            end_iso = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+            qs = urllib.parse.urlencode({
+                "filter": 'metric.type="serviceruntime.googleapis.com/api/request_count" AND resource.labels.service="routes.googleapis.com"',
+                "interval.startTime": start_iso,
+                "interval.endTime": end_iso,
+                "aggregation.alignmentPeriod": "604800s",
+                "aggregation.perSeriesAligner": "ALIGN_SUM",
+                "aggregation.crossSeriesReducer": "REDUCE_SUM",
+            })
+            mon_url = f"https://monitoring.googleapis.com/v3/projects/{self._project_id}/timeSeries?{qs}"
+            r_mon = await client.get(
+                mon_url,
+                headers={"Authorization": f"Bearer {access_token}", "x-goog-user-project": self._project_id},
+                timeout=2.5,
+            )
+            if r_mon.status_code != 200:
+                return
+            total = 0
+            for ts in r_mon.json().get("timeSeries", []):
+                for pt in ts.get("points", []):
+                    total += int(pt.get("value", {}).get("int64Value", 0))
+            with self._lock:
+                self._mon_base_count = total
+                self._calls_since_sync = 0
+        except Exception:
+            # Outside GCP (local dev) or metadata temporarily unavailable: fall back silently to local counter
+            pass
+        finally:
+            with self._lock:
+                self._last_sync_mono = time.monotonic()
+                self._sync_in_progress = False
+
+
+WEEKLY_BUDGET = _WeeklyBudgetTracker(cap=WEEKLY_ROUTES_CAP)
 
 
 def get_routes_api_key() -> str:
@@ -143,8 +275,11 @@ async def _query_google_leg(
     *,
     via_points: list[LatLon] | None = None,
     avoid_highways: bool = False,
-) -> tuple[float, float, float] | None:
-    """Raw Google Routes API v2 call returning (duration_s, static_duration_s, distance_m) or None."""
+) -> tuple[tuple[float, float, float] | None, str | None]:
+    """
+    Raw Google Routes API v2 call returning ((duration_s, static_duration_s, distance_m), err_reason).
+    err_reason is None on success, or one of: 'offline', 'quota_exceeded', 'unavailable'.
+    """
     body: dict[str, Any] = {
         "origin": {"location": {"latLng": {"latitude": start.lat, "longitude": start.lon}}},
         "destination": {"location": {"latLng": {"latitude": end.lat, "longitude": end.lon}}},
@@ -170,22 +305,32 @@ async def _query_google_leg(
 
     try:
         resp = await client.post(ROUTES_API_URL, json=body, headers=headers, timeout=TRAFFIC_TIMEOUT_S)
+        if resp.status_code == 429:
+            print("[traffic] Google Routes API daily quota limit reached (HTTP 429)", flush=True)
+            return None, "quota_exceeded"
         if resp.status_code != 200:
+            body_low = resp.text.lower()
+            if "quota" in body_low or "resource_exhausted" in body_low:
+                print(f"[traffic] Google Routes API quota exhausted (HTTP {resp.status_code})", flush=True)
+                return None, "quota_exceeded"
             print(f"[traffic] Google Routes API HTTP {resp.status_code}: {resp.text[:180]}", flush=True)
-            return None
-        routes = (resp.json().get("routes") or [])
+            return None, "unavailable"
+        routes = resp.json().get("routes") or []
         if not routes:
-            return None
+            return None, "unavailable"
         r0 = routes[0]
         dur_s = _parse_duration_s(r0.get("duration"))
         static_s = _parse_duration_s(r0.get("staticDuration")) or dur_s
         dist_m = float(r0.get("distanceMeters") or 0.0)
         if dur_s <= 0.0:
-            return None
-        return dur_s, static_s, dist_m
+            return None, "unavailable"
+        return (dur_s, static_s, dist_m), None
+    except (httpx.ConnectError, httpx.TimeoutException, httpx.NetworkError) as exc:
+        print(f"[traffic] Google Routes API network/offline error: {exc}", flush=True)
+        return None, "offline"
     except Exception as exc:
         print(f"[traffic] Google Routes API call failed: {exc}", flush=True)
-        return None
+        return None, "unavailable"
 
 
 def _build_calibrated_leg(
@@ -293,6 +438,14 @@ def _apply_estimates_to_pair(
     )
 
 
+def _fallback_notice_for(reason: str) -> str:
+    if reason == "offline":
+        return "No live traffic connection — showing estimated offline times"
+    if reason == "quota_exceeded":
+        return "Weekly live traffic budget reached — showing estimated times"
+    return "Live traffic unavailable — showing estimated times"
+
+
 def _apply_traffic_to_response(
     resp: RoundTripResponse,
     summary_obj: LiveTrafficComparison,
@@ -313,6 +466,8 @@ def _apply_traffic_to_response(
             "fastest_baseline": fast,
             "alternatives": alts,
             "traffic": summary_obj,
+            "traffic_status": "live",
+            "traffic_notice": None,
         }
     )
 
@@ -335,11 +490,17 @@ async def enrich_response_with_live_traffic(
     """
     Enrich EVERY displayed route pair (recommended, alternatives, fastest_baseline)
     with consistent Google Routes API v2 live traffic ETAs in a single parallel batch.
-    Gracefully returns `resp` unchanged if GOOGLE_ROUTES_API_KEY is unset or Google fails.
+    Falls back to GraphHopper estimated times ONLY on network/quota/service failure
+    and sets `traffic_status` + `traffic_notice` so the UI clearly informs the user.
     """
     api_key = get_routes_api_key()
     if not api_key:
-        return resp
+        return resp.model_copy(
+            update={
+                "traffic_status": "unavailable",
+                "traffic_notice": _fallback_notice_for("unavailable"),
+            }
+        )
 
     cache_key = _traffic_cache_key(origin, destination, resp)
     if not bypass_cache:
@@ -353,12 +514,26 @@ async def enrich_response_with_live_traffic(
             )
 
     client = _get_traffic_client()
+    await WEEKLY_BUDGET.maybe_sync_cloud_monitoring(client)
 
     # Deduplicate displayed pairs by id so we never query the same pair twice
     unique_pairs: dict[str, RoundTripPair] = {}
     for p in [resp.fastest_baseline, resp.recommended, *resp.alternatives]:
         if p.id not in unique_pairs:
             unique_pairs[p.id] = p
+
+    planned_calls = 2 * len(unique_pairs)
+    if not WEEKLY_BUDGET.can_spend(planned_calls):
+        print(
+            f"[traffic] Weekly budget cap reached ({WEEKLY_BUDGET.used_7d()}/{WEEKLY_BUDGET.cap}); falling back to offline estimates",
+            flush=True,
+        )
+        return resp.model_copy(
+            update={
+                "traffic_status": "quota_exceeded",
+                "traffic_notice": _fallback_notice_for("quota_exceeded"),
+            }
+        )
 
     # Query unconstrained Google fastest (anchors fastest_baseline + trip urban speed calibration)
     # AND all other unique displayed pairs with corridor shaping points in ONE parallel wave!
@@ -390,13 +565,22 @@ async def enrich_response_with_live_traffic(
         )
 
     keys = list(tasks.keys())
-    raw_values = await asyncio.gather(*tasks.values())
-    raw_map = dict(zip(keys, raw_values))
+    raw_pairs = await asyncio.gather(*tasks.values())
+    succeeded_calls = sum(1 for val, _ in raw_pairs if val is not None)
+    WEEKLY_BUDGET.record_calls(succeeded_calls)
+    raw_map = {k: v[0] for k, v in zip(keys, raw_pairs)}
+    err_map = {k: v[1] for k, v in zip(keys, raw_pairs)}
 
     fast_out_raw = raw_map[("fastest_anchor", "out")]
     fast_ret_raw = raw_map[("fastest_anchor", "ret")]
     if fast_out_raw is None or fast_ret_raw is None:
-        return resp
+        reason = err_map[("fastest_anchor", "out")] or err_map[("fastest_anchor", "ret")] or "unavailable"
+        return resp.model_copy(
+            update={
+                "traffic_status": reason,
+                "traffic_notice": _fallback_notice_for(reason),
+            }
+        )
 
     fast_out = TrafficLegEstimate(
         duration_s=round(fast_out_raw[0], 1),

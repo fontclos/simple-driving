@@ -129,3 +129,5 @@ class RoundTripResponse(BaseModel):
     evaluated_pairs: int
     cached: bool = False
     traffic: LiveTrafficComparison | None = None
+    traffic_status: str = "unavailable"  # "live" | "offline" | "quota_exceeded" | "unavailable"
+    traffic_notice: str | None = None

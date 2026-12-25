@@ -751,7 +751,7 @@ async function planRoundTrip() {
       max_detour_pct: String(prefs.max_detour_pct),
       corridor_radius_m: String(prefs.corridor_radius_m),
       include_alternatives: "true",
-      include_traffic: $("toggle-traffic") && $("toggle-traffic").checked ? "true" : "false",
+      include_traffic: "true",
     });
     const res = await fetch(`/api/roundtrip?${qs.toString()}`, { signal: controller.signal });
     if (!res.ok) {
@@ -763,7 +763,12 @@ async function planRoundTrip() {
     renderResults(true);
   } catch (err) {
     if (err.name === "AbortError") return;
-    showError(err.message);
+    const isOffline = !navigator.onLine || err instanceof TypeError;
+    showError(
+      isOffline
+        ? "No network connection — live traffic and routing require internet access."
+        : err.message
+    );
     if (!state.response) {
       $("empty-state").classList.remove("hidden");
       $("sheet-body").classList.add("is-empty");
@@ -848,19 +853,33 @@ function renderTrafficStrip(resp) {
   const el = $("traffic-strip");
   if (!el) return;
   const tr = resp.traffic;
-  if (!tr) {
-    el.classList.add("hidden");
-    el.innerHTML = "";
+  if (tr) {
+    el.classList.remove("fallback");
+    const cong = tr.congestion_level || tr.fastest_congestion || "light";
+    const maxDelay =
+      tr.max_delay_s != null
+        ? tr.max_delay_s
+        : Math.max(tr.fastest_delay_s || 0, tr.recommended_delay_s || 0);
+    el.innerHTML = `
+      <span class="traffic-strip-left">
+        <i class="traffic-live-dot ${cong}"></i>
+        <span>Live traffic times · Google</span>
+      </span>
+      <span class="rc-badge rc-badge-traffic-${cong}">${escapeHtml(congestionBadgeText(cong, maxDelay))}</span>
+    `;
+    el.classList.remove("hidden");
     return;
   }
-  const cong = tr.congestion_level || tr.fastest_congestion || "light";
-  const maxDelay = tr.max_delay_s != null ? tr.max_delay_s : Math.max(tr.fastest_delay_s || 0, tr.recommended_delay_s || 0);
+
+  // Fallback ONLY when live traffic couldn't be reached / over weekly budget — clearly tell the user
+  const notice = resp.traffic_notice || "Live traffic unavailable — showing estimated times";
+  el.classList.add("fallback");
   el.innerHTML = `
     <span class="traffic-strip-left">
-      <i class="traffic-live-dot ${cong}"></i>
-      <span>Live traffic times · Google</span>
+      <i class="traffic-fallback-icon" aria-hidden="true">!</i>
+      <span>${escapeHtml(notice)}</span>
     </span>
-    <span class="rc-badge rc-badge-traffic-${cong}">${escapeHtml(congestionBadgeText(cong, maxDelay))}</span>
+    <span class="rc-badge rc-badge-amber">Estimated</span>
   `;
   el.classList.remove("hidden");
 }
@@ -1220,14 +1239,10 @@ async function bootstrap() {
     ]);
     const health = await healthRes.json();
     const trafficEnabled = health.live_traffic === "enabled";
-    if ($("traffic-toggle-row")) {
-      $("traffic-toggle-row").classList.toggle("hidden", !trafficEnabled);
-      if ($("toggle-traffic") && !trafficEnabled) $("toggle-traffic").checked = false;
-    }
     if (health.graphhopper === "ready") {
       dot.className = "status-dot status-ready";
       dot.title = `GraphHopper ${health.version || "11"} ready (Piemonte)${
-        trafficEnabled ? " · Live traffic enabled" : ""
+        trafficEnabled ? " · Live traffic active" : " · Offline estimates"
       }`;
     } else {
       dot.className = "status-dot status-error";

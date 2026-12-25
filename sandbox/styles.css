@@ -828,6 +828,26 @@ input[type="range"] {
   font-weight: 500;
 }
 
+.traffic-strip.fallback {
+  background: #fef7e0;
+  border-bottom-color: #fde293;
+  color: #7a4100;
+}
+
+.traffic-fallback-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #b06000;
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
 .traffic-live-dot {
   width: 7px;
   height: 7px;

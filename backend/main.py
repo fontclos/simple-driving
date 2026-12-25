@@ -18,7 +18,7 @@ from solver import (
     RouteValidationError,
     solve_round_trip,
 )
-from traffic import TRAFFIC_CACHE, is_traffic_enabled
+from traffic import TRAFFIC_CACHE, WEEKLY_BUDGET, is_traffic_enabled
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 SANDBOX_DIR = ROOT_DIR / "sandbox"
@@ -107,6 +107,7 @@ async def health() -> dict[str, Any]:
                     "status": "ok",
                     "graphhopper": "ready",
                     "live_traffic": traffic_status,
+                    "weekly_traffic_budget": WEEKLY_BUDGET.snapshot(),
                     "cache": cache_stats,
                     "bbox": info.get("bbox"),
                     "version": info.get("version"),

@@ -190,6 +190,18 @@ def test_traffic_helpers_and_long_corridor():
     assert cal.matched_corridor is False
     assert 700.0 <= cal.duration_s <= 740.0, f"Expected ~720s calibrated urban ETA, got {cal.duration_s}"
 
+    # Verify rolling 7-day weekly cap tracker & fallback notice strings
+    from traffic import _WeeklyBudgetTracker, _fallback_notice_for
+    wb = _WeeklyBudgetTracker(cap=10)
+    assert wb.can_spend(6) is True
+    wb.record_calls(6)
+    assert wb.used_7d() == 6
+    assert wb.can_spend(6) is False
+    assert wb.can_spend(4) is True
+    assert wb.snapshot() == {"used_7d": 6, "limit_7d": 10, "remaining_7d": 4}
+    assert "offline" in _fallback_notice_for("offline").lower()
+    assert "weekly" in _fallback_notice_for("quota_exceeded").lower()
+
 
 if __name__ == "__main__":
     test_corridor_and_symmetry()

@@ -28,6 +28,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def no_cache_ui_assets(request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.endswith((".html", ".css", ".js")):
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+    return response
+
 # Curated Piemonte benchmark presets for instant testing in the sandbox
 PIEMONTE_PRESETS = [
     {

@@ -1,5 +1,5 @@
-# Cloud Build pipeline: builds the Piemonte GraphHopper + FastAPI image on an 8 GB worker
-# and deploys it to Cloud Run in Milan (europe-west8).
+# Cloud Build pipeline: caches the heavy GraphHopper OSM import layer via :latest
+# so UI & Python edits rebuild fast, then deploys to Cloud Run in Milan (europe-west8).
 substitutions:
   _REGION: europe-west8
   _REPO: simple-driving
@@ -11,16 +11,14 @@ options:
 
 steps:
   - name: gcr.io/cloud-builders/docker
+    entrypoint: bash
     args:
-      - build
-      - -t
-      - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:latest"
-      - .
-
-  - name: gcr.io/cloud-builders/docker
-    args:
-      - push
-      - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:latest"
+      - -c
+      - |
+        IMG="${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:latest"
+        docker pull "$$IMG" || true
+        docker build --cache-from "$$IMG" -t "$$IMG" .
+        docker push "$$IMG"
 
   - name: gcr.io/google.com/cloudsdktool/cloud-sdk
     entrypoint: gcloud

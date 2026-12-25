@@ -41,8 +41,10 @@ const map = new maplibregl.Map({
   style: MAP_STYLES.bright,
   center: PIEMONTE_CENTER,
   zoom: 9.4,
-  attributionControl: true,
+  attributionControl: false,
 });
+
+map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
 
 let styleFallbackApplied = false;
 map.on("error", () => {
@@ -61,7 +63,7 @@ function initRouteLayers() {
     }
   }
 
-  // Unselected / Fastest baseline route (Google Maps cool gray with darker border)
+  // Fastest baseline route (Google Maps cool gray with darker casing)
   if (!map.getLayer("fastest-out-casing")) {
     map.addLayer({
       id: "fastest-out-casing",
@@ -95,7 +97,7 @@ function initRouteLayers() {
     });
   }
 
-  // Active Shared A <-> B Corridor (Classic Google Maps Vivid Blue + darker blue border)
+  // Active Shared A <-> B Corridor (Google Maps Blue + darker blue border)
   if (!map.getLayer("shared-casing")) {
     map.addLayer({
       id: "shared-casing",
@@ -115,7 +117,7 @@ function initRouteLayers() {
     });
   }
 
-  // Outbound-only divergence (Teal with dark border)
+  // Outbound-only divergence (Teal)
   if (!map.getLayer("out-only-casing")) {
     map.addLayer({
       id: "out-only-casing",
@@ -135,7 +137,7 @@ function initRouteLayers() {
     });
   }
 
-  // Return-only divergence (Amber with warm brown border)
+  // Return-only divergence (Amber)
   if (!map.getLayer("ret-only-casing")) {
     map.addLayer({
       id: "ret-only-casing",
@@ -155,12 +157,11 @@ function initRouteLayers() {
     });
   }
 
-  // Clicking gray fastest baseline on the map selects it just like Google Maps
   for (const lid of ["fastest-out-line", "fastest-out-casing"]) {
     map.on("click", lid, () => {
       if (state.response) {
         state.activePairId = state.response.fastest_baseline.id;
-        renderResults();
+        renderResults(false);
       }
     });
     map.on("mouseenter", lid, () => { map.getCanvas().style.cursor = "pointer"; });
@@ -185,6 +186,13 @@ function fmtDuration(sec) {
   return m ? `${h} hr ${m} min` : `${h} hr`;
 }
 
+function fmtLegBreakdown(outSec, retSec) {
+  const om = Math.max(1, Math.round(outSec / 60));
+  const rm = Math.max(1, Math.round(retSec / 60));
+  if (om === rm) return `${fmtDuration(outSec)} each way`;
+  return `${om}m out · ${rm}m back`;
+}
+
 function fmtKm(meters) {
   if (meters < 1000) return `${Math.round(meters / 10) * 10} m`;
   return `${(meters / 1000).toFixed(1)} km`;
@@ -206,7 +214,7 @@ function makeOriginPinEl() {
 function makeDestPinEl() {
   const el = document.createElement("div");
   el.className = "gmap-dest-pin";
-  el.innerHTML = `<svg viewBox="0 0 28 38" width="30" height="40">
+  el.innerHTML = `<svg viewBox="0 0 28 38" width="28" height="38">
     <path d="M14 1C6.82 1 1 6.82 1 14c0 9.75 13 23 13 23s13-13.25 13-23C27 6.82 21.18 1 14 1z" fill="#EA4335" stroke="#B31412" stroke-width="1.5"/>
     <circle cx="14" cy="14" r="5" fill="#9A100E"/>
   </svg>`;
@@ -234,6 +242,36 @@ async function resolveReverseLabel(which, lat, lon) {
 function syncClearButtons() {
   $("clear-origin").classList.toggle("hidden", !$("input-origin").value.trim());
   $("clear-dest").classList.toggle("hidden", !$("input-dest").value.trim());
+}
+
+function updateClickHint() {
+  if (state.origin && state.dest) {
+    $("click-mode-hint").textContent = "Drag pins to adjust, or click map to change";
+  } else if (state.nextClickTarget === "origin") {
+    $("click-mode-hint").textContent = "Click map to set A (start)";
+  } else {
+    $("click-mode-hint").textContent = "Click map to set B (destination)";
+  }
+}
+
+function clearMapRoutes() {
+  state.response = null;
+  state.activePairId = null;
+  clearCallouts();
+  if (state.stepPopup) { state.stepPopup.remove(); state.stepPopup = null; }
+  const empty = { type: "FeatureCollection", features: [] };
+  if (state.mapReady) {
+    for (const id of ["fastest-out", "fastest-ret", "shared", "out-only", "ret-only"]) {
+      const src = map.getSource(id);
+      if (src) src.setData(empty);
+    }
+  }
+  $("results-section").classList.add("hidden");
+  $("corridor-legend").classList.add("hidden");
+  $("empty-state").classList.remove("hidden");
+  $("sheet-body").classList.add("is-empty");
+  $("sheet-body").classList.remove("expanded");
+  syncMobileControlOffsets();
 }
 
 function setEndpoint(which, lat, lon, label = null) {
@@ -275,10 +313,8 @@ function setEndpoint(which, lat, lon, label = null) {
   }
 
   syncClearButtons();
+  updateClickHint();
   if (needsReverse) resolveReverseLabel(which, lat, lon);
-
-  $("click-mode-hint").textContent =
-    state.nextClickTarget === "origin" ? "Click map for A" : "Click map for B";
 }
 
 function clearEndpoint(which) {
@@ -293,15 +329,16 @@ function clearEndpoint(which) {
     if (state.destMarker) { state.destMarker.remove(); state.destMarker = null; }
     state.nextClickTarget = "dest";
   }
+  clearMapRoutes();
   syncClearButtons();
-  $("input-" + (which === "origin" ? "origin" : "dest")).focus();
+  updateClickHint();
+  $(which === "origin" ? "input-origin" : "input-dest").focus();
 }
 
 $("clear-origin").addEventListener("click", () => clearEndpoint("origin"));
 $("clear-dest").addEventListener("click", () => clearEndpoint("dest"));
 
 map.on("click", (e) => {
-  // Ignore clicks on route line features handled separately
   const hits = map.queryRenderedFeatures(e.point, {
     layers: ["fastest-out-line", "fastest-out-casing"].filter((l) => map.getLayer(l)),
   });
@@ -341,17 +378,53 @@ $("layers-btn").addEventListener("click", () => {
   map.setStyle(MAP_STYLES[state.mapStyleKey]);
 });
 
-// Panel collapse (desktop) & bottom sheet toggle (mobile)
+// Desktop panel collapse
 $("collapse-btn").addEventListener("click", () => {
   $("panel").classList.toggle("collapsed");
-  setTimeout(() => map.resize(), 260);
+  setTimeout(() => {
+    map.resize();
+    if (state.response) fitActiveRoute();
+  }, 260);
 });
+
+// Mobile bottom sheet toggle + swipe gesture
+function setMobileSheetExpanded(expanded) {
+  const sheet = $("sheet-body");
+  if (sheet.classList.contains("is-empty")) return;
+  sheet.classList.toggle("expanded", expanded);
+  const btn = document.getElementById("peek-toggle-btn");
+  if (btn) btn.textContent = expanded ? "Map ▼" : "Details ▲";
+}
 
 $("sheet-handle").addEventListener("click", () => {
-  $("sheet-body").classList.toggle("expanded");
+  setMobileSheetExpanded(!$("sheet-body").classList.contains("expanded"));
 });
 
-// Options drawer & sliders
+let touchStartY = null;
+$("sheet-handle").addEventListener("touchstart", (e) => {
+  touchStartY = e.touches[0].clientY;
+}, { passive: true });
+$("sheet-handle").addEventListener("touchend", (e) => {
+  if (touchStartY == null) return;
+  const dy = e.changedTouches[0].clientY - touchStartY;
+  if (dy < -25) setMobileSheetExpanded(true);
+  else if (dy > 25) setMobileSheetExpanded(false);
+  touchStartY = null;
+}, { passive: true });
+
+function syncMobileControlOffsets() {
+  if (window.innerWidth > 768) {
+    document.querySelector(".map-bottom-left").style.bottom = "";
+    document.querySelector(".map-bottom-right").style.bottom = "";
+    return;
+  }
+  const empty = $("sheet-body").classList.contains("is-empty");
+  const offset = empty ? "106px" : "178px";
+  document.querySelector(".map-bottom-left").style.bottom = offset;
+  document.querySelector(".map-bottom-right").style.bottom = offset;
+}
+
+// Options modal dialog
 const SLIDERS = [
   ["sl-highways", "val-highways", (v) => `${Math.round(v * 100)}%`],
   ["sl-backroads", "val-backroads", (v) => `${Math.round(v * 100)}%`],
@@ -368,15 +441,23 @@ for (const [id, outId, fmt] of SLIDERS) {
   });
 }
 
-$("toggle-options").addEventListener("click", () => {
-  const drawer = $("options-drawer");
-  const open = drawer.classList.toggle("hidden") === false;
-  $("toggle-options").setAttribute("aria-expanded", String(open));
-});
+function openOptionsModal() {
+  $("options-modal").classList.remove("hidden");
+  $("toggle-options").setAttribute("aria-expanded", "true");
+}
 
-$("apply-options-btn").addEventListener("click", () => {
-  $("options-drawer").classList.add("hidden");
+function closeOptionsModal() {
+  $("options-modal").classList.add("hidden");
   $("toggle-options").setAttribute("aria-expanded", "false");
+}
+
+$("toggle-options").addEventListener("click", openOptionsModal);
+$("close-options-btn").addEventListener("click", closeOptionsModal);
+$("options-modal").addEventListener("click", (e) => {
+  if (e.target === $("options-modal")) closeOptionsModal();
+});
+$("apply-options-btn").addEventListener("click", () => {
+  closeOptionsModal();
   if (state.origin && state.dest) planRoundTrip();
 });
 
@@ -434,7 +515,7 @@ $("toggle-fastest").addEventListener("change", () => {
   renderCallouts();
 });
 
-// Autocomplete with "Your location" row on Origin focus
+// Autocomplete with "Your location"
 function wireAutocomplete(inputId, dropdownId, which) {
   const input = $(inputId);
   const dropdown = $(dropdownId);
@@ -560,12 +641,12 @@ async function planRoundTrip() {
     return;
   }
   hideError();
-  $("options-drawer").classList.add("hidden");
-  $("toggle-options").setAttribute("aria-expanded", "false");
+  closeOptionsModal();
   $("empty-state").classList.add("hidden");
   $("results-section").classList.add("hidden");
   $("loading-state").classList.remove("hidden");
-  $("sheet-body").classList.remove("empty-peek");
+  $("sheet-body").classList.remove("is-empty", "expanded");
+  syncMobileControlOffsets();
   $("plan-btn").disabled = true;
 
   try {
@@ -592,10 +673,14 @@ async function planRoundTrip() {
     }
     state.response = await res.json();
     state.activePairId = state.response.recommended.id;
-    renderResults();
+    renderResults(true);
   } catch (err) {
     showError(err.message);
-    if (!state.response) $("empty-state").classList.remove("hidden");
+    if (!state.response) {
+      $("empty-state").classList.remove("hidden");
+      $("sheet-body").classList.add("is-empty");
+      syncMobileControlOffsets();
+    }
   } finally {
     $("loading-state").classList.add("hidden");
     $("plan-btn").disabled = false;
@@ -619,19 +704,72 @@ function getActivePair() {
   return all.find((p) => p.id === state.activePairId) || all[0];
 }
 
-function renderResults() {
+function buildPairBadges(pair, resp) {
+  const isFast = pair.id === resp.fastest_baseline.id;
+  const ro = pair.outbound.metrics;
+  const rr = pair.return_leg.metrics;
+  const avgHw = Math.round((ro.highway_pct + rr.highway_pct) / 2);
+  const lefts = ro.left_turns + rr.left_turns;
+  const symPct = Math.round(pair.symmetry.spatial_overlap_pct);
+
+  const badges = [];
+  if (!isFast && pair.id === resp.recommended.id) {
+    badges.push(`<span class="rc-badge rc-badge-green">Simplest</span>`);
+  } else if (isFast) {
+    badges.push(`<span class="rc-badge rc-badge-neutral">Fastest</span>`);
+  }
+  badges.push(
+    `<span class="rc-badge ${symPct >= 90 ? "rc-badge-blue" : "rc-badge-amber"}">${symPct}% same back</span>`
+  );
+  if (avgHw === 0) {
+    badges.push(`<span class="rc-badge rc-badge-green">No highways</span>`);
+  } else if (avgHw >= 40) {
+    badges.push(`<span class="rc-badge rc-badge-neutral">${avgHw}% highway</span>`);
+  }
+  badges.push(`<span class="rc-badge rc-badge-neutral">${lefts} left turns</span>`);
+  return badges.join("");
+}
+
+function renderResults(shouldFit = true) {
   const resp = state.response;
   if (!resp) return;
   $("empty-state").classList.add("hidden");
   $("results-section").classList.remove("hidden");
   $("corridor-legend").classList.remove("hidden");
+  $("sheet-body").classList.remove("is-empty");
+  syncMobileControlOffsets();
   $("compute-meta").textContent = `${resp.evaluated_pairs} pairs · ${resp.compute_time_ms} ms`;
 
   const allPairs = getAllPairs();
   const fast = resp.fastest_baseline;
   const active = getActivePair();
+  const isExpanded = $("sheet-body").classList.contains("expanded");
 
-  // Render Google-Maps-style route option cards
+  // Mobile Peek Summary Card (always complete & unclipped)
+  const actOut = active.outbound.metrics;
+  const actRet = active.return_leg.metrics;
+  const actVia = (active.symmetry.shared_roads || []).slice(0, 2);
+  const actViaTxt = actVia.length ? `via ${actVia.join(" · ")}` : active.roleLabel;
+
+  $("mobile-peek-card").innerHTML = `
+    <div class="rc-top">
+      <div>
+        <span class="rc-time ${active.id !== fast.id ? "rc-time-simple" : ""}">${fmtDuration(active.total_duration_s)}</span>
+        <span class="rc-each">${fmtLegBreakdown(actOut.duration_s, actRet.duration_s)}</span>
+      </div>
+      <span class="rc-dist">${fmtKm(active.total_distance_m)}</span>
+    </div>
+    <div class="rc-via">${escapeHtml(actViaTxt)}</div>
+    <div class="peek-footer">
+      <div class="rc-badges" style="margin-top:0">${buildPairBadges(active, resp)}</div>
+      <button id="peek-toggle-btn" class="peek-toggle-btn">${isExpanded ? "Map ▼" : "Details ▲"}</button>
+    </div>
+  `;
+  $("peek-toggle-btn").addEventListener("click", () => {
+    setMobileSheetExpanded(!$("sheet-body").classList.contains("expanded"));
+  });
+
+  // Full Route Cards List
   const cardsEl = $("route-cards");
   cardsEl.innerHTML = "";
   for (const pair of allPairs) {
@@ -639,27 +777,8 @@ function renderResults() {
     const isFast = pair.id === fast.id;
     const ro = pair.outbound.metrics;
     const rr = pair.return_leg.metrics;
-    const avgHw = Math.round((ro.highway_pct + rr.highway_pct) / 2);
-    const lefts = ro.left_turns + rr.left_turns;
     const viaRoads = (pair.symmetry.shared_roads || []).slice(0, 2);
     const viaTxt = viaRoads.length ? `via ${viaRoads.join(" · ")}` : pair.roleLabel;
-    const symPct = Math.round(pair.symmetry.spatial_overlap_pct);
-
-    const badges = [];
-    if (!isFast && pair.id === resp.recommended.id) {
-      badges.push(`<span class="rc-badge rc-badge-green">Simplest</span>`);
-    } else if (isFast) {
-      badges.push(`<span class="rc-badge rc-badge-neutral">Fastest baseline</span>`);
-    }
-    badges.push(
-      `<span class="rc-badge ${symPct >= 90 ? "rc-badge-blue" : "rc-badge-amber"}">${symPct}% same way back</span>`
-    );
-    if (avgHw === 0) {
-      badges.push(`<span class="rc-badge rc-badge-green">No highways</span>`);
-    } else if (avgHw >= 40) {
-      badges.push(`<span class="rc-badge rc-badge-neutral">${avgHw}% highway</span>`);
-    }
-    badges.push(`<span class="rc-badge rc-badge-neutral">${lefts} left turns</span>`);
 
     const btn = document.createElement("button");
     btn.className = `route-card ${isAct ? "active" : ""}`;
@@ -667,31 +786,28 @@ function renderResults() {
       <div class="rc-top">
         <div>
           <span class="rc-time ${!isFast ? "rc-time-simple" : ""}">${fmtDuration(pair.total_duration_s)}</span>
-          <span class="rc-each">(${fmtDuration(ro.duration_s)} each way)</span>
+          <span class="rc-each">${fmtLegBreakdown(ro.duration_s, rr.duration_s)}</span>
         </div>
         <span class="rc-dist">${fmtKm(pair.total_distance_m)}</span>
       </div>
       <div class="rc-via">${escapeHtml(viaTxt)}</div>
-      <div class="rc-badges">${badges.join("")}</div>
+      <div class="rc-badges">${buildPairBadges(pair, resp)}</div>
     `;
     btn.addEventListener("click", () => {
       state.activePairId = pair.id;
-      renderResults();
+      renderResults(false);
     });
     cardsEl.appendChild(btn);
   }
 
   // 4-Metric Comparison Strip
-  const aOut = active.outbound.metrics;
-  const aRet = active.return_leg.metrics;
   const fOut = fast.outbound.metrics;
   const fRet = fast.return_leg.metrics;
-
-  const aTurns = aOut.total_turns + aRet.total_turns;
+  const aTurns = actOut.total_turns + actRet.total_turns;
   const fTurns = fOut.total_turns + fRet.total_turns;
-  const aLeft = aOut.left_turns + aRet.left_turns;
+  const aLeft = actOut.left_turns + actRet.left_turns;
   const fLeft = fOut.left_turns + fRet.left_turns;
-  const aHw = Math.round((aOut.highway_pct + aRet.highway_pct) / 2);
+  const aHw = Math.round((actOut.highway_pct + actRet.highway_pct) / 2);
   const fHw = Math.round((fOut.highway_pct + fRet.highway_pct) / 2);
   const aSym = Math.round(active.symmetry.spatial_overlap_pct);
   const fSym = Math.round(fast.symmetry.spatial_overlap_pct);
@@ -729,11 +845,10 @@ function renderResults() {
     : "";
 
   renderManeuvers(active);
-  renderActivePairOnMap(true);
+  renderActivePairOnMap(shouldFit);
 }
 
 function turnIconSvg(sign) {
-  // GraphHopper sign codes: -3/-2/-1 left, 1/2/3 right, 6 roundabout, 4 finish, 0 straight
   if (sign === 6) {
     return `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 4a5 5 0 1 0 4.9 6h-2.08A3 3 0 1 1 12 6V3l4 3-4 3V4zm-1 10h2v7h-2z"/></svg>`;
   }
@@ -770,7 +885,7 @@ function renderManeuvers(pair) {
     `;
     if (step.lat != null && step.lon != null) {
       li.addEventListener("click", () => {
-        if (window.innerWidth <= 768) $("sheet-body").classList.remove("expanded");
+        if (window.innerWidth <= 768) setMobileSheetExpanded(false);
         map.flyTo({ center: [step.lon, step.lat], zoom: 14.8, duration: 500 });
         if (state.stepPopup) state.stepPopup.remove();
         state.stepPopup = new maplibregl.Popup({ closeOnClick: true, offset: 10 })
@@ -797,7 +912,7 @@ $("tab-ret-steps").addEventListener("click", () => {
   if (state.response) renderManeuvers(getActivePair());
 });
 
-// Floating On-Map Google-Maps-Style Callout Bubbles
+// Floating On-Map Route Callout Bubbles
 function clearCallouts() {
   for (const m of state.calloutMarkers) m.remove();
   state.calloutMarkers = [];
@@ -816,8 +931,7 @@ function renderCallouts() {
   const fast = state.response.fastest_baseline;
   const rec = state.response.recommended;
 
-  // Primary callout on active route
-  const actPt = midpointOf(active.outbound.geometry.coordinates, 0.48);
+  const actPt = midpointOf(active.outbound.geometry.coordinates, 0.36);
   if (actPt) {
     const el = document.createElement("div");
     el.className = "route-callout active";
@@ -826,13 +940,12 @@ function renderCallouts() {
       <div class="callout-sub">${Math.round(active.symmetry.spatial_overlap_pct)}% same back</div>
     `;
     state.calloutMarkers.push(
-      new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat(actPt).addTo(map)
+      new maplibregl.Marker({ element: el, anchor: "bottom", offset: [0, -10] }).setLngLat(actPt).addTo(map)
     );
   }
 
-  // Secondary clickable callout for fastest baseline (when different & visible)
   if ($("toggle-fastest").checked && active.id !== fast.id) {
-    const fastPt = midpointOf(fast.outbound.geometry.coordinates, 0.62);
+    const fastPt = midpointOf(fast.outbound.geometry.coordinates, 0.68);
     if (fastPt) {
       const el = document.createElement("div");
       el.className = "route-callout";
@@ -843,14 +956,14 @@ function renderCallouts() {
       el.addEventListener("click", (e) => {
         e.stopPropagation();
         state.activePairId = fast.id;
-        renderResults();
+        renderResults(false);
       });
       state.calloutMarkers.push(
-        new maplibregl.Marker({ element: el, anchor: "top" }).setLngLat(fastPt).addTo(map)
+        new maplibregl.Marker({ element: el, anchor: "top", offset: [0, 10] }).setLngLat(fastPt).addTo(map)
       );
     }
   } else if (active.id === fast.id && rec.id !== fast.id) {
-    const recPt = midpointOf(rec.outbound.geometry.coordinates, 0.38);
+    const recPt = midpointOf(rec.outbound.geometry.coordinates, 0.68);
     if (recPt) {
       const el = document.createElement("div");
       el.className = "route-callout";
@@ -861,13 +974,34 @@ function renderCallouts() {
       el.addEventListener("click", (e) => {
         e.stopPropagation();
         state.activePairId = rec.id;
-        renderResults();
+        renderResults(false);
       });
       state.calloutMarkers.push(
-        new maplibregl.Marker({ element: el, anchor: "top" }).setLngLat(recPt).addTo(map)
+        new maplibregl.Marker({ element: el, anchor: "top", offset: [0, 10] }).setLngLat(recPt).addTo(map)
       );
     }
   }
+}
+
+function fitActiveRoute() {
+  if (!state.response) return;
+  const active = getActivePair();
+  const fast = state.response.fastest_baseline;
+  const bounds = new maplibregl.LngLatBounds();
+  for (const geom of [active.outbound.geometry, active.return_leg.geometry, fast.outbound.geometry]) {
+    for (const coord of geom.coordinates || []) bounds.extend(coord);
+  }
+  if (bounds.isEmpty()) return;
+
+  const isMobile = window.innerWidth <= 768;
+  const panelOpen = !isMobile && !$("panel").classList.contains("collapsed");
+  map.fitBounds(bounds, {
+    padding: isMobile
+      ? { top: 205, bottom: 235, left: 60, right: 76 }
+      : { top: 88, bottom: 115, left: panelOpen ? 465 : 85, right: 95 },
+    maxZoom: 13.8,
+    duration: 500,
+  });
 }
 
 function renderActivePairOnMap(shouldFit = true) {
@@ -882,25 +1016,18 @@ function renderActivePairOnMap(shouldFit = true) {
   map.getSource("fastest-ret").setData({ type: "Feature", geometry: fast.return_leg.geometry, properties: {} });
 
   renderCallouts();
-
-  if (shouldFit) {
-    const bounds = new maplibregl.LngLatBounds();
-    for (const geom of [active.outbound.geometry, active.return_leg.geometry, fast.outbound.geometry]) {
-      for (const coord of geom.coordinates || []) bounds.extend(coord);
-    }
-    if (!bounds.isEmpty()) {
-      const isMobile = window.innerWidth <= 768;
-      const panelOpen = !isMobile && !$("panel").classList.contains("collapsed");
-      map.fitBounds(bounds, {
-        padding: isMobile
-          ? { top: 190, bottom: 160, left: 40, right: 40 }
-          : { top: 70, bottom: 80, left: panelOpen ? 445 : 70, right: 70 },
-        maxZoom: 14,
-        duration: 550,
-      });
-    }
-  }
+  if (shouldFit) fitActiveRoute();
 }
+
+let resizeTimer = null;
+window.addEventListener("resize", () => {
+  syncMobileControlOffsets();
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    map.resize();
+    if (state.response) fitActiveRoute();
+  }, 220);
+});
 
 function showError(msg) {
   const el = $("error-banner");
@@ -915,7 +1042,7 @@ function hideError() {
 // Bootstrap
 async function bootstrap() {
   const dot = $("status-dot");
-  $("sheet-body").classList.add("empty-peek");
+  syncMobileControlOffsets();
   try {
     const [healthRes, presetsRes] = await Promise.all([
       fetch("/api/health"),
@@ -932,6 +1059,7 @@ async function bootstrap() {
 
     state.presets = await presetsRes.json();
     const listEl = $("presets-list");
+    const mobileStripEl = $("presets-mobile-strip");
     const chipsEl = $("presets-compact");
 
     for (const p of state.presets) {
@@ -956,6 +1084,12 @@ async function bootstrap() {
       `;
       row.addEventListener("click", pick);
       listEl.appendChild(row);
+
+      const mChip = document.createElement("button");
+      mChip.className = "preset-chip";
+      mChip.textContent = p.name.split(" (")[0];
+      mChip.addEventListener("click", pick);
+      mobileStripEl.appendChild(mChip);
 
       const chip = document.createElement("button");
       chip.className = "preset-chip";

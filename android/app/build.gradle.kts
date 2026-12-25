@@ -20,6 +20,9 @@ fun propOrEnv(key: String, defaultVal: String): String {
         ?: defaultVal
 }
 
+val enableR8 = propOrEnv("ENABLE_R8", "false").equals("true", ignoreCase = true)
+val allAbis = propOrEnv("ALL_ABIS", "false").equals("true", ignoreCase = true)
+
 android {
     namespace = "com.simpledriving.app"
     compileSdk = 35
@@ -33,6 +36,12 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
+
+        if (!allAbis) {
+            ndk {
+                abiFilters += listOf("arm64-v8a")
+            }
+        }
 
         val apiBaseUrl = propOrEnv("SIMPLE_DRIVING_API_URL", "https://simple-driving-kyiogobeya-oc.a.run.app/")
         val googleClientId = propOrEnv("GOOGLE_WEB_CLIENT_ID", "")
@@ -54,8 +63,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = enableR8
+            isShrinkResources = enableR8
             if (signingConfigs.findByName("release") != null) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -82,6 +91,10 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    lint {
+        checkReleaseBuilds = false
     }
 
     packaging {

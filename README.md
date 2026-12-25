@@ -149,7 +149,7 @@ export CHANGELOG_IT="Note di rilascio in italiano"
 ./scripts/publish_android_release.sh
 ```
 
-The script runs unit tests, builds & signs both `app-release.apk` and `app-release.aab`, verifies the APK signature with `apksigner`, uploads both artifacts to GCS, and registers the new version via `POST /api/admin/releases`.
+The script runs unit tests, builds & signs a fast `arm64-v8a` release `app-release.apk` (skipping R8 shrinking by default), verifies the signature with `apksigner`, uploads the APK to GCS, and registers the new version via `POST /api/admin/releases`. Set `BUILD_AAB=true` to also build a full R8-minified, multi-ABI `.aab` for Google Play Console.
 
 ---
 

@@ -1,0 +1,16 @@
+.git/
+.gitignore
+android/
+docs/
+scripts/
+routing/data/
+routing/graph-cache/
+routing/*.log
+backend/.venv/
+**/__pycache__/
+*.pyc
+*.osm.pbf
+*.jar
+*.apk
+*.aab
+.DS_Store

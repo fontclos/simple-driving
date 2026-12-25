@@ -1,6 +1,8 @@
 # Self-contained Simple Driving (Northern Italy: Nord-Ovest + Nord-Est) container for GCP Cloud Run
-# Pre-imports the GraphHopper 11.1 graph & extracts OSM speed cameras before copying app code
-# so subsequent Python/UI edits rebuild in seconds via Docker layer cache.
+# Layer order is optimized for fast incremental deploys:
+#   1. Heavy OSM download + GraphHopper 11.1 import (cached unless routing/config.yml changes)
+#   2. Python virtualenv & requirements.txt (cached unless requirements.txt changes)
+#   3. ZTL catalog, FastAPI backend & Web Portal (rebuilds in seconds)
 FROM eclipse-temurin:21-jre-noble
 
 ARG GH_VERSION=11.1
@@ -13,14 +15,8 @@ RUN apt-get update \
 
 WORKDIR /app
 
-# 1. Install Python backend dependencies (cached unless requirements.txt changes)
-COPY backend/requirements.txt /app/backend/requirements.txt
-RUN python3 -m venv /app/backend/.venv \
-    && /app/backend/.venv/bin/pip install --no-cache-dir --upgrade pip \
-    && /app/backend/.venv/bin/pip install --no-cache-dir -r /app/backend/requirements.txt
-
-# 2. Pre-build Northern Italy GraphHopper cache & extract OSM autovelox catalog
-#    (cached unless routing/config.yml or extract_osm_extras.py changes)
+# 1. Pre-build Northern Italy GraphHopper cache & extract OSM autovelox catalog
+#    (uses stdlib python3 only, so requirements.txt edits never invalidate this 5-min layer!)
 COPY routing/config.yml /app/routing/config.yml
 COPY routing/extract_osm_extras.py /app/routing/extract_osm_extras.py
 RUN mkdir -p /app/routing/data /app/routing/custom_models \
@@ -41,6 +37,12 @@ RUN mkdir -p /app/routing/data /app/routing/custom_models \
     && rm -f /app/routing/data/cameras.osm.pbf /app/routing/data/cameras.geojsonseq \
     && java -Xmx5500m -Xms1g -jar "/app/routing/data/graphhopper-web-${GH_VERSION}.jar" import /app/routing/config.yml \
     && rm -f /app/routing/data/northern-italy-latest.osm.pbf
+
+# 2. Install Python backend dependencies (cached unless requirements.txt changes)
+COPY backend/requirements.txt /app/backend/requirements.txt
+RUN python3 -m venv /app/backend/.venv \
+    && /app/backend/.venv/bin/pip install --no-cache-dir --upgrade pip \
+    && /app/backend/.venv/bin/pip install --no-cache-dir -r /app/backend/requirements.txt
 
 # 3. Copy ZTL catalog, backend solver, bilingual Web Portal, and entrypoint
 COPY routing/ztl_zones.json /app/routing/ztl_zones.json

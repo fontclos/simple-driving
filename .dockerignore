@@ -1,5 +1,10 @@
 .git
 .gitignore
+.gcloudignore
+android/
+docs/
+scripts/
+*.md
 routing/data/
 routing/graph-cache/
 routing/*.log

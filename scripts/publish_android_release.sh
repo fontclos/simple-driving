@@ -10,6 +10,9 @@
 #   KEY_ALIAS
 #   KEY_PASSWORD
 # Optional env vars:
+#   BUILD_AAB          (set to "true" to also build & upload Play Store .aab with R8 + all ABIs)
+#   ENABLE_R8          (set to "true" to run R8 shrinking/obfuscation; default false for fast builds)
+#   ALL_ABIS           (set to "true" to bundle all CPU ABIs; default false -> arm64-v8a only)
 #   GOOGLE_WEB_CLIENT_ID
 #   APK_BUCKET         (GCS bucket name, e.g. simple-driving-apks-...)
 #   API_BASE_URL       (e.g. https://simple-driving-....run.app)
@@ -28,12 +31,25 @@ ANDROID_DIR="${ROOT_DIR}/android"
 : "${KEY_ALIAS:?Set KEY_ALIAS}"
 : "${KEY_PASSWORD:?Set KEY_PASSWORD}"
 
-echo "[release] Building Simple Driving v${APP_VERSION_NAME} (code ${APP_VERSION_CODE})..."
+BUILD_AAB="${BUILD_AAB:-false}"
+GRADLE_TASKS=(testDebugUnitTest assembleRelease)
+GRADLE_PROPS=(
+  "-PAPP_VERSION_CODE=${APP_VERSION_CODE}"
+  "-PAPP_VERSION_NAME=${APP_VERSION_NAME}"
+)
+
+if [ "$BUILD_AAB" = "true" ]; then
+  GRADLE_TASKS+=(bundleRelease)
+  GRADLE_PROPS+=("-PENABLE_R8=${ENABLE_R8:-true}" "-PALL_ABIS=${ALL_ABIS:-true}")
+else
+  [ -n "${ENABLE_R8:-}" ] && GRADLE_PROPS+=("-PENABLE_R8=${ENABLE_R8}")
+  [ -n "${ALL_ABIS:-}" ] && GRADLE_PROPS+=("-PALL_ABIS=${ALL_ABIS}")
+fi
+
+echo "[release] Building Simple Driving v${APP_VERSION_NAME} (code ${APP_VERSION_CODE}) [tasks: ${GRADLE_TASKS[*]}]..."
 (
   cd "$ANDROID_DIR"
-  gradle testDebugUnitTest assembleRelease bundleRelease --no-daemon \
-    -PAPP_VERSION_CODE="$APP_VERSION_CODE" \
-    -PAPP_VERSION_NAME="$APP_VERSION_NAME"
+  gradle "${GRADLE_TASKS[@]}" "${GRADLE_PROPS[@]}"
 )
 
 APK_PATH="${ANDROID_DIR}/app/build/outputs/apk/release/app-release.apk"
@@ -48,17 +64,19 @@ if command -v apksigner >/dev/null 2>&1; then
 fi
 
 echo "[release] Built:"
-echo "  AAB (Play Internal Testing): ${AAB_PATH}"
-echo "  APK (Direct download):       ${APK_PATH}"
+echo "  APK (Direct download):       ${APK_PATH} ($(du -h "$APK_PATH" | awk '{print $1}'))"
+[ "$BUILD_AAB" = "true" ] && echo "  AAB (Play Internal Testing): ${AAB_PATH}"
 echo "  APK SHA-256:                 ${SHA256}"
 
 if [ -n "${APK_BUCKET:-}" ]; then
   echo "[release] Uploading signed APK to gs://${APK_BUCKET}/${GCS_OBJECT}..."
   gcloud storage cp "$APK_PATH" "gs://${APK_BUCKET}/${GCS_OBJECT}" \
     --content-type="application/vnd.android.package-archive"
-  echo "[release] Uploading signed AAB to gs://${APK_BUCKET}/${AAB_OBJECT}..."
-  gcloud storage cp "$AAB_PATH" "gs://${APK_BUCKET}/${AAB_OBJECT}" \
-    --content-type="application/octet-stream"
+  if [ "$BUILD_AAB" = "true" ] && [ -f "$AAB_PATH" ]; then
+    echo "[release] Uploading signed AAB to gs://${APK_BUCKET}/${AAB_OBJECT}..."
+    gcloud storage cp "$AAB_PATH" "gs://${APK_BUCKET}/${AAB_OBJECT}" \
+      --content-type="application/octet-stream"
+  fi
 fi
 
 if [ -n "${API_BASE_URL:-}" ] && [ -n "${ADMIN_BEARER_TOKEN:-}" ]; then

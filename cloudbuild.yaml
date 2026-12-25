@@ -23,12 +23,16 @@ options:
 steps:
   - name: gcr.io/cloud-builders/docker
     entrypoint: bash
+    env:
+      - DOCKER_BUILDKIT=1
     args:
       - -c
       - |
         IMG="${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:latest"
-        docker pull "$$IMG" || true
-        docker build --cache-from "$$IMG" -t "$$IMG" .
+        docker build \
+          --build-arg BUILDKIT_INLINE_CACHE=1 \
+          --cache-from "$$IMG" \
+          -t "$$IMG" .
         docker push "$$IMG"
 
   - name: gcr.io/google.com/cloudsdktool/cloud-sdk

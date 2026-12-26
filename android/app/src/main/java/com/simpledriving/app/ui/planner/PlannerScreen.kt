@@ -87,6 +87,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -374,13 +375,16 @@ fun PlannerScreen(
                                     .clickable { viewModel.setIncludeReturn(true) },
                             ) {
                                 Text(
-                                    text = if (isIt) "A ↔ B · Andata e ritorno" else "A ↔ B · Round-trip",
+                                    text = if (isIt) "↔ Andata/Ritorno" else "↔ Round-trip",
                                     color = if (state.includeReturn) GoogleBlue else MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (state.includeReturn) FontWeight.Bold else FontWeight.Medium,
+                                    textAlign = TextAlign.Center,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 7.dp),
                                 )
                             }
                             Surface(
@@ -395,13 +399,16 @@ fun PlannerScreen(
                                     .clickable { viewModel.setIncludeReturn(false) },
                             ) {
                                 Text(
-                                    text = if (isIt) "A → B · Solo andata" else "A → B · One-way",
+                                    text = if (isIt) "→ Solo andata" else "→ One-way",
                                     color = if (!state.includeReturn) GoogleBlue else MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (!state.includeReturn) FontWeight.Bold else FontWeight.Medium,
+                                    textAlign = TextAlign.Center,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 7.dp),
                                 )
                             }
                         }
@@ -1140,10 +1147,24 @@ private fun RoutePairCard(
                 color = if (isRecommended) CalmGreen else MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.SemiBold,
             )
+            val turns = pair.outbound.metrics.totalTurns
+            val rbs = pair.outbound.metrics.roundabouts
+            val turnsLabel = if (isIt) {
+                if (turns == 1) "svolta" else "svolte"
+            } else {
+                if (turns == 1) "turn" else "turns"
+            }
+            val rbLabel = if (isIt) {
+                if (rbs == 1) "rotonda" else "rotonde"
+            } else {
+                if (rbs == 1) "roundabout" else "roundabouts"
+            }
             Text(
-                text = "${pair.outbound.metrics.totalTurns} ${if (isIt) "svolte" else "turns"} · ${pair.outbound.metrics.roundabouts} ${if (isIt) "rotonde" else "rb"}",
+                text = "$turns $turnsLabel · $rbs $rbLabel",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -1199,5 +1220,9 @@ fun formatMinutes(seconds: Double): String {
     val totalMin = (seconds / 60.0).roundToInt().coerceAtLeast(1)
     val h = totalMin / 60
     val m = totalMin % 60
-    return if (h > 0) "${h}h ${m}m" else "${m} min"
+    return when {
+        h > 0 && m == 0 -> "${h}h"
+        h > 0 -> "${h}h %02dm".format(java.util.Locale.US, m)
+        else -> "${m} min"
+    }
 }

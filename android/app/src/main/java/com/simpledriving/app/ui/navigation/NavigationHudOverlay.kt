@@ -227,15 +227,22 @@ fun NavigationHudOverlay(
             FilledTonalIconButton(onClick = onToggleMute, modifier = Modifier.size(46.dp)) {
                 Icon(
                     imageVector = if (nav.isMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
-                    contentDescription = "Voice mute",
+                    contentDescription = if (isIt) "Audio voce" else "Voice mute",
                 )
             }
             FilledTonalIconButton(onClick = onToggleNight, modifier = Modifier.size(46.dp)) {
-                Icon(Icons.Rounded.Brightness4, contentDescription = "Toggle Day/Night")
+                Icon(
+                    Icons.Rounded.Brightness4,
+                    contentDescription = if (isIt) "Tema giorno/notte" else "Toggle Day/Night",
+                )
             }
             if (!nav.followCamera) {
                 FilledTonalIconButton(onClick = onRecenter, modifier = Modifier.size(46.dp)) {
-                    Icon(Icons.Rounded.MyLocation, contentDescription = "Re-center", tint = GoogleBlue)
+                    Icon(
+                        Icons.Rounded.MyLocation,
+                        contentDescription = if (isIt) "Ricentra" else "Re-center",
+                        tint = GoogleBlue,
+                    )
                 }
             }
         }
@@ -357,7 +364,7 @@ fun NavigationHudOverlay(
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
-                            if (!nav.isReturnLeg) {
+                            if (!nav.isReturnLeg && nav.hasReturnLeg) {
                                 Text(
                                     text = if (isIt) "Il percorso di ritorno è salvato per quando riparti." else "Paired return trip saved for later.",
                                     style = MaterialTheme.typography.bodySmall,
@@ -386,10 +393,14 @@ fun NavigationHudOverlay(
                                 fontWeight = FontWeight.ExtraBold,
                                 color = CalmGreen,
                             )
-                            val remKm = "%.1f km".format(nav.remainingDistanceM / 1000.0)
+                            val remDist = if (nav.remainingDistanceM < 1000.0) {
+                                formatNavDistance(nav.remainingDistanceM)
+                            } else {
+                                String.format(Locale.US, "%.1f km", nav.remainingDistanceM / 1000.0)
+                            }
                             val etaClock = formatArrivalClock(nav.remainingDurationS)
                             Text(
-                                text = "$remKm · ${if (isIt) "Arrivo" else "ETA"} $etaClock",
+                                text = "$remDist · ${if (isIt) "Arrivo" else "ETA"} $etaClock",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

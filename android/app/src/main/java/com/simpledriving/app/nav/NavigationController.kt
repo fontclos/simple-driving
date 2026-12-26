@@ -35,6 +35,7 @@ import java.util.Calendar
 data class NavigationUiState(
     val isActive: Boolean = false,
     val isReturnLeg: Boolean = false,
+    val hasReturnLeg: Boolean = true,
     val originLabel: String = "",
     val destLabel: String = "",
     val activeLeg: LegRoute? = null,
@@ -113,6 +114,7 @@ class NavigationController(
         locale: String,
         ztlWarnings: List<ZtlWarning> = emptyList(),
         hasLocationPermission: Boolean = true,
+        hasReturnLeg: Boolean = !isReturnLeg,
     ) {
         stopInternal(stopService = false)
 
@@ -143,6 +145,7 @@ class NavigationController(
         _state.value = NavigationUiState(
             isActive = true,
             isReturnLeg = isReturnLeg,
+            hasReturnLeg = hasReturnLeg && !isReturnLeg,
             originLabel = originLabel,
             destLabel = destLabel,
             activeLeg = leg,
@@ -266,12 +269,12 @@ class NavigationController(
             )
         }
 
-        val phrase = scheduler.nextPromptFor(progress, cur.locale, cur.isReturnLeg)
+        val phrase = scheduler.nextPromptFor(progress, cur.locale, cur.isReturnLeg, cur.hasReturnLeg)
         if (phrase != null) {
             voice.speak(phrase)
         }
 
-        if (progress.arrived && !cur.hasArrived && !cur.isReturnLeg) {
+        if (progress.arrived && !cur.hasArrived && !cur.isReturnLeg && cur.hasReturnLeg) {
             scope.launch {
                 runCatching { repository.markReadyForReturn() }
             }

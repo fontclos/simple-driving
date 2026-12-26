@@ -303,15 +303,20 @@ class VoicePromptScheduler {
         spokenKeys.clear()
     }
 
-    fun nextPromptFor(progress: MatchedNavigationProgress, locale: String, isReturnLeg: Boolean): String? {
+    fun nextPromptFor(
+        progress: MatchedNavigationProgress,
+        locale: String,
+        isReturnLeg: Boolean,
+        hasReturnLeg: Boolean = true,
+    ): String? {
         val isIt = locale == "it"
 
         if (progress.arrived && spokenKeys.add("arrived")) {
             return if (isIt) {
-                if (isReturnLeg) "Sei arrivato a destinazione. Buon riposo."
+                if (isReturnLeg || !hasReturnLeg) "Sei arrivato a destinazione. Buon riposo."
                 else "Sei arrivato a destinazione. Il percorso di ritorno è salvato e pronto quando vuoi."
             } else {
-                if (isReturnLeg) "You have arrived at your destination."
+                if (isReturnLeg || !hasReturnLeg) "You have arrived at your destination."
                 else "You have arrived. Your paired return trip is saved and ready whenever you are."
             }
         }

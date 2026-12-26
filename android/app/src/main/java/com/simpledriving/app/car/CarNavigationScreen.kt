@@ -226,10 +226,10 @@ class CarNavigationScreen(
     }
 
     private fun endTripAndReturnHome() {
-        val wasOutbound = !navState.isReturnLeg
+        val shouldSaveReturn = !navState.isReturnLeg && navState.hasReturnLeg
         surfaceRenderer.setOverviewMode(false)
         container.navigationController.stopNavigation()
-        if (wasOutbound) {
+        if (shouldSaveReturn) {
             scope.launch {
                 runCatching { container.repository.markReadyForReturn() }
             }

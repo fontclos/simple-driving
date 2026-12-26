@@ -113,7 +113,7 @@ class CarRoutePreviewScreen(
                     CarToast.makeText(carContext, resp.ztlWarnings.first().message, CarToast.LENGTH_LONG).show()
                 }
             }.onFailure { err ->
-                errorMsg = err.message ?: "Route error"
+                errorMsg = err.message ?: if (locale == "it") "Errore nel calcolo percorso" else "Route error"
             }
             isLoading = false
             invalidate()
@@ -209,11 +209,17 @@ class CarRoutePreviewScreen(
                 } else {
                     ""
                 }
+                val turns = pair.outbound.metrics.totalTurns
+                val turnsWord = if (isIt) {
+                    if (turns == 1) "svolta" else "svolte"
+                } else {
+                    if (turns == 1) "turn" else "turns"
+                }
 
                 listBuilder.addItem(
                     Row.Builder()
                         .setTitle(CarText.create(titleSpan))
-                        .addText("$km km · ${pair.outbound.metrics.totalTurns} ${if (isIt) "svolte" else "turns"}$ztlNote")
+                        .addText("$km km · $turns $turnsWord$ztlNote")
                         .build()
                 )
             }
@@ -264,6 +270,7 @@ class CarRoutePreviewScreen(
                 locale = locale,
                 ztlWarnings = resp.ztlWarnings,
                 hasLocationPermission = true,
+                hasReturnLeg = resp.includeReturn,
             )
             screenManager.push(CarNavigationScreen(carContext, container, surfaceRenderer))
         }

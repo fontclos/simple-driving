@@ -106,12 +106,16 @@
         "Spotted a changed ZTL schedule, narrow road, or routing glitch in Northern Italy? Send it straight to the admin queue.",
       fb_cat: "Category",
       fb_opt_route: "Route / Simplicity",
+      fb_opt_ztl: "ZTL Schedule / Zone",
       fb_opt_crash: "App / Android Auto bug",
       fb_opt_other: "Other",
       fb_corridor: "Corridor (optional)",
       fb_msg: "Details",
       fb_send: "Send report",
       admin_title: "Admin KPIs & Operations",
+      win_7: "7d",
+      win_30: "30d",
+      win_90: "90d",
       refresh_btn: "Refresh",
       kpi_users: "Users & Activity",
       kpi_routes: "Routes & Latency",
@@ -129,6 +133,10 @@
       queue_title: "User Feedback & Route Issues Queue",
       queue_desc: "Reports submitted from Android and the web portal.",
       copy_btn: "Copy",
+      copied_btn: "Copied ✓",
+      ph_email: "you@example.com",
+      ph_invite_email: "friend@example.com",
+      ph_weekly_cap: "Weekly cap",
       th_status: "Status",
       th_actions: "Actions",
       th_user: "User",
@@ -246,12 +254,16 @@
         "Hai notato un cambio orario ZTL, una strada stretta o un bug nel Nord Italia? Invialo direttamente all'amministratore.",
       fb_cat: "Categoria",
       fb_opt_route: "Percorso / Semplicità",
+      fb_opt_ztl: "Orario / Zona ZTL",
       fb_opt_crash: "Bug App / Android Auto",
       fb_opt_other: "Altro",
       fb_corridor: "Tratta (opzionale)",
       fb_msg: "Dettagli",
       fb_send: "Invia segnalazione",
       admin_title: "KPI Admin e Gestione",
+      win_7: "7g",
+      win_30: "30g",
+      win_90: "90g",
       refresh_btn: "Aggiorna",
       kpi_users: "Utenti e Attività",
       kpi_routes: "Percorsi e Latenza",
@@ -269,6 +281,10 @@
       queue_title: "Coda Segnalazioni e Bug",
       queue_desc: "Segnalazioni inviate dall'app Android e dal portale web.",
       copy_btn: "Copia",
+      copied_btn: "Copiato ✓",
+      ph_email: "tu@esempio.it",
+      ph_invite_email: "amico@esempio.it",
+      ph_weekly_cap: "Limite sett.",
       th_status: "Stato",
       th_actions: "Azioni",
       th_user: "Utente",
@@ -326,6 +342,10 @@
         el.textContent = val;
       }
     });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+      const k = el.getAttribute("data-i18n-placeholder");
+      if (k) el.setAttribute("placeholder", t(k));
+    });
     document.querySelectorAll("img[data-shot]").forEach((img) => {
       const name = img.getAttribute("data-shot");
       if (name) img.src = shotUrlFor(name);
@@ -335,7 +355,7 @@
       if (name) btn.setAttribute("data-lightbox-src", shotUrlFor(name));
     });
     const ctaBtn = $("hero-signin-btn");
-    if (ctaBtn && state.user) {
+    if (ctaBtn && state.user && state.user.authenticated) {
       ctaBtn.textContent = state.lang === "it" ? "Apri App e Download" : "Open App & Download";
     }
   }
@@ -389,7 +409,7 @@
     $("nav-home-btn").classList.toggle("hidden", !signedIn);
     $("nav-admin-btn").classList.toggle("hidden", !isAdmin);
     $("nav-signout-btn").classList.toggle("hidden", !signedIn);
-    $("nav-signin-btn").classList.toggle("hidden", signedIn);
+    $("nav-signin-btn").classList.toggle("hidden", signedIn || activePath === "/login");
 
     $("nav-home-btn").classList.toggle("active", activePath === "/home");
     $("nav-admin-btn").classList.toggle("active", activePath === "/admin");
@@ -411,15 +431,18 @@
     renderRoute();
   }
 
-  function mountGoogleButton(containerId, callback) {
+  function mountGoogleButton(containerId, blockId, callback) {
     const el = $(containerId);
+    const block = $(blockId);
     if (!el) return;
     el.innerHTML = "";
+    if (block) block.classList.add("hidden");
     const clientId = state.authConfig && state.authConfig.client_id;
     if (!clientId) return;
 
     const tryRender = (attemptsLeft) => {
       if (window.google && window.google.accounts && window.google.accounts.id) {
+        if (block) block.classList.remove("hidden");
         window.google.accounts.id.initialize({
           client_id: clientId,
           callback,
@@ -465,7 +488,7 @@
       }
       showOnlyView("view-login");
       showAlert("login-alert", "");
-      mountGoogleButton("login-gsi-container", handleGoogleSignIn);
+      mountGoogleButton("login-gsi-container", "login-gsi-block", handleGoogleSignIn);
       return;
     }
 
@@ -542,7 +565,7 @@
           : `Valid invite for ${info.email}. Continue with Google or set a password.`;
       $("invite-form-wrap").classList.remove("hidden");
 
-      mountGoogleButton("invite-gsi-container", async (resp) => {
+      mountGoogleButton("invite-gsi-container", "invite-gsi-block", async (resp) => {
         showAlert("invite-alert", "");
         try {
           await apiFetch("/api/auth/register/google", {
@@ -651,27 +674,52 @@
   }
 
   function renderAdminKpis(kpis, settings) {
+    const isIt = state.lang === "it";
+    const numLocale = isIt ? "it-IT" : "en-US";
     const u = kpis.users_and_invites || {};
     const c = kpis.cost_and_ops || {};
     const q = kpis.driving_quality || {};
     const f = kpis.feedback_summary || {};
     const b = (settings && settings.weekly_traffic_budget) || c.weekly_traffic_budget || {};
 
-    $("admin-meta-sub").textContent = `Privacy-first aggregates (${kpis.window_days}d) · Storage: ${kpis.storage_mode}`;
+    const storageLabel =
+      kpis.storage_mode === "memory"
+        ? isIt
+          ? "memoria"
+          : "memory"
+        : "Firestore";
+    $("admin-meta-sub").textContent = isIt
+      ? `Aggregati privacy-first (${kpis.window_days}g) · Archivio: ${storageLabel}`
+      : `Privacy-first aggregates (${kpis.window_days}d) · Storage: ${storageLabel}`;
 
     $("kpi-active-users").textContent = `${u.active_users ?? 0}`;
-    $("kpi-users-sub").textContent = `DAU ${u.dau ?? 0} · WAU ${u.wau ?? 0} · MAU ${u.mau ?? 0} · ${u.pending_invites ?? 0} pending`;
+    $("kpi-users-sub").textContent = isIt
+      ? `DAU ${u.dau ?? 0} · WAU ${u.wau ?? 0} · MAU ${u.mau ?? 0} · ${u.pending_invites ?? 0} in attesa`
+      : `DAU ${u.dau ?? 0} · WAU ${u.wau ?? 0} · MAU ${u.mau ?? 0} · ${u.pending_invites ?? 0} pending`;
 
     $("kpi-routes-planned").textContent = `${c.routes_planned ?? 0}`;
-    $("kpi-routes-sub").textContent = `Cache ${c.cache_hit_pct ?? 0}% · Avg ${c.avg_solver_latency_ms ?? 0} ms · Err ${c.error_rate_pct ?? 0}%`;
+    $("kpi-routes-sub").textContent = isIt
+      ? `Cache ${c.cache_hit_pct ?? 0}% · Media ${c.avg_solver_latency_ms ?? 0} ms · Errori ${c.error_rate_pct ?? 0}%`
+      : `Cache ${c.cache_hit_pct ?? 0}% · Avg ${c.avg_solver_latency_ms ?? 0} ms · Err ${c.error_rate_pct ?? 0}%`;
 
-    const pickTxt = q.simplest_pick_pct != null ? `${q.simplest_pick_pct}%` : "—";
+    const hasPick = q.simplest_pick_pct != null;
     const symTxt = q.avg_symmetry_pct != null ? `${q.avg_symmetry_pct}%` : "—";
-    $("kpi-simplest-pct").textContent = pickTxt;
-    $("kpi-quality-sub").textContent = `Symmetry ${symTxt} · ${q.ztl_blocks ?? 0} ZTL blocked · ${q.off_route_reroutes ?? 0} reroutes`;
+    const headlineVal = hasPick ? `${q.simplest_pick_pct}%` : symTxt;
+    $("kpi-simplest-pct").textContent = headlineVal;
+    const ztlCnt = q.ztl_blocks ?? 0;
+    const rrCnt = q.off_route_reroutes ?? 0;
+    $("kpi-quality-sub").textContent = isIt
+      ? hasPick
+        ? `Simmetria ${symTxt} · ${ztlCnt} ZTL evitate · ${rrCnt} ${rrCnt === 1 ? "ricalcolo" : "ricalcoli"}`
+        : `Simmetria media · ${ztlCnt} ZTL evitate · ${rrCnt} ${rrCnt === 1 ? "ricalcolo" : "ricalcoli"}`
+      : hasPick
+        ? `Symmetry ${symTxt} · ${ztlCnt} ZTL blocked · ${rrCnt} ${rrCnt === 1 ? "reroute" : "reroutes"}`
+        : `Avg symmetry · ${ztlCnt} ZTL blocked · ${rrCnt} ${rrCnt === 1 ? "reroute" : "reroutes"}`;
 
     $("kpi-apk-downloads").textContent = `${u.apk_downloads ?? 0}`;
-    $("kpi-downloads-sub").textContent = `${f.open_count ?? 0} open issues / ${f.total_count ?? 0} total`;
+    $("kpi-downloads-sub").textContent = isIt
+      ? `${f.open_count ?? 0} aperte / ${f.total_count ?? 0} segnalazioni`
+      : `${f.open_count ?? 0} open issues / ${f.total_count ?? 0} total`;
 
     // Weekly Budget Meter & Controls
     const used = Number(b.used_7d || 0);
@@ -681,71 +729,145 @@
 
     state.trafficPaused = Boolean(settings.traffic_paused);
     const badge = $("traffic-state-badge");
-    badge.textContent = state.trafficPaused ? "Paused" : "Live";
+    badge.textContent = state.trafficPaused
+      ? isIt
+        ? "In pausa"
+        : "Paused"
+      : isIt
+        ? "Attivo"
+        : "Live";
     badge.className = `badge ${state.trafficPaused ? "badge-amber" : "badge-green"}`;
     $("toggle-traffic-pause-btn").textContent = state.trafficPaused
-      ? "Resume Live Traffic"
-      : "Pause Live Traffic";
+      ? isIt
+        ? "Riprendi Traffico Live"
+        : "Resume Live Traffic"
+      : isIt
+        ? "Metti in pausa Traffico Live"
+        : "Pause Live Traffic";
     $("admin-weekly-cap-input").value = cap;
     $("admin-play-url-input").value = settings.play_internal_url || "";
 
     $("budget-summary-text").textContent = state.trafficPaused
-      ? "Live traffic calls are paused — app uses offline road estimates."
-      : `Est. monthly Google Routes spend: ~$${estMonthlyUsd.toFixed(2)} (hard cap $25/mo).`;
+      ? isIt
+        ? "Traffico live in pausa — l'app usa i tempi stimati offline."
+        : "Live traffic calls are paused — app uses offline road estimates."
+      : isIt
+        ? `Spesa mensile stimata Google Routes: ~$${estMonthlyUsd.toFixed(2)} (limite $25/mese).`
+        : `Est. monthly Google Routes spend: ~$${estMonthlyUsd.toFixed(2)} (hard cap $25/mo).`;
     const fill = $("budget-bar-fill");
     fill.style.width = `${pct}%`;
     fill.className = `budget-bar-fill ${pct >= 90 ? "danger" : pct >= 70 ? "warn" : ""}`;
-    $("budget-used-label").textContent = `${used.toLocaleString()} calls (7d)`;
-    $("budget-cap-label").textContent = `${cap.toLocaleString()} weekly cap`;
+    $("budget-used-label").textContent = isIt
+      ? `${used.toLocaleString(numLocale)} chiamate (7g)`
+      : `${used.toLocaleString(numLocale)} calls (7d)`;
+    $("budget-cap-label").textContent = isIt
+      ? `limite ${cap.toLocaleString(numLocale)}/sett.`
+      : `${cap.toLocaleString(numLocale)} weekly cap`;
 
     // Version adoption summary + SVG bar chart
     const verPairs = Object.entries(u.version_adoption || {})
-      .map(([v, cnt]) => `${v}: ${cnt}`)
+      .map(([v, cnt]) => {
+        const label = v === "web-only" && isIt ? "solo web" : v;
+        return `${label}: ${cnt}`;
+      })
       .join(" · ");
-    $("version-adoption-text").textContent = verPairs ? `App versions — ${verPairs}` : "No active app sessions yet.";
+    $("version-adoption-text").textContent = verPairs
+      ? isIt
+        ? `Versioni app — ${verPairs}`
+        : `App versions — ${verPairs}`
+      : isIt
+        ? "Nessuna sessione app attiva."
+        : "No active app sessions yet.";
     renderDailyChart(kpis.daily_series || []);
   }
 
   function renderDailyChart(series) {
+    const isIt = state.lang === "it";
     const box = $("daily-chart-box");
     if (!series.length) {
-      box.innerHTML = `<p class="muted" style="padding:24px 0;text-align:center">No route activity recorded in this window yet.</p>`;
+      box.innerHTML = `<p class="muted" style="padding:24px 0;text-align:center">${
+        isIt
+          ? "Nessun percorso registrato in questo periodo."
+          : "No route activity recorded in this window yet."
+      }</p>`;
       return;
     }
-    const maxVal = Math.max(1, ...series.map((d) => Number(d.routes_planned || 0)));
+
+    // Pad sparse timelines up to at least 7 trailing days so single-day activity renders as a crisp bar chart
+    const byDate = new Map(series.map((d) => [d.date, d]));
+    let displaySeries = series;
+    if (series.length < 7) {
+      const lastDate = new Date(`${series[series.length - 1].date}T00:00:00Z`);
+      displaySeries = [];
+      for (let i = 6; i >= 0; i--) {
+        const dt = new Date(lastDate.getTime() - i * 86400000);
+        const key = dt.toISOString().slice(0, 10);
+        displaySeries.push(byDate.get(key) || { date: key, routes_planned: 0, active_users: 0 });
+      }
+    }
+
+    const maxVal = Math.max(1, ...displaySeries.map((d) => Number(d.routes_planned || 0)));
     const w = 480;
-    const h = 136;
-    const barGap = 4;
-    const barW = Math.max(6, Math.floor((w - 20) / series.length) - barGap);
-    const bars = series
+    const h = 144;
+    const padX = 14;
+    const baseLineY = h - 24;
+    const topY = 20;
+    const chartH = baseLineY - topY;
+    const slotW = (w - padX * 2) / displaySeries.length;
+    const barW = Math.min(34, Math.max(6, Math.floor(slotW * 0.62)));
+
+    const bars = displaySeries
       .map((d, i) => {
         const val = Number(d.routes_planned || 0);
-        const bh = Math.max(4, Math.round(((h - 28) * val) / maxVal));
-        const x = 10 + i * (barW + barGap);
-        const y = h - 22 - bh;
+        const bh = val > 0 ? Math.max(6, Math.round((chartH * val) / maxVal)) : 2;
+        const x = Math.round(padX + i * slotW + (slotW - barW) / 2);
+        const y = baseLineY - bh;
+        const tip = isIt
+          ? `${escHtml(d.date)}: ${val} percorsi, ${d.active_users || 0} utenti attivi`
+          : `${escHtml(d.date)}: ${val} routes, ${d.active_users || 0} active users`;
+        const fill = val > 0 ? "#1a73e8" : "#e8eaed";
+        const valLabel =
+          val > 0 && displaySeries.length <= 14
+            ? `<text x="${x + barW / 2}" y="${y - 5}" text-anchor="middle" font-size="10" font-weight="600" fill="#1a73e8">${val}</text>`
+            : "";
         return `<g>
-          <rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="3" fill="#1a73e8" opacity="0.88">
-            <title>${escHtml(d.date)}: ${val} routes, ${d.active_users} active users</title>
+          <rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="4" fill="${fill}" opacity="${val > 0 ? "0.9" : "1"}">
+            <title>${tip}</title>
           </rect>
+          ${valLabel}
         </g>`;
       })
       .join("");
-    const firstDate = escHtml(series[0].date.slice(5));
-    const lastDate = escHtml(series[series.length - 1].date.slice(5));
+
+    const firstDate = escHtml(displaySeries[0].date.slice(5));
+    const lastDate = escHtml(displaySeries[displaySeries.length - 1].date.slice(5));
+    const maxLabel = isIt ? `${lastDate} (max ${maxVal}/giorno)` : `${lastDate} (max ${maxVal}/day)`;
     box.innerHTML = `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;display:block">
-      <line x1="10" y1="${h - 22}" x2="${w - 10}" y2="${h - 22}" stroke="#dfe3e8" stroke-width="1" />
+      <line x1="${padX}" y1="${topY}" x2="${w - padX}" y2="${topY}" stroke="#eef1f5" stroke-width="1" stroke-dasharray="3 3" />
+      <line x1="${padX}" y1="${Math.round(topY + chartH / 2)}" x2="${w - padX}" y2="${Math.round(topY + chartH / 2)}" stroke="#eef1f5" stroke-width="1" stroke-dasharray="3 3" />
+      <line x1="${padX}" y1="${baseLineY}" x2="${w - padX}" y2="${baseLineY}" stroke="#dfe3e8" stroke-width="1" />
       ${bars}
-      <text x="10" y="${h - 6}" font-size="10" fill="#76808d">${firstDate}</text>
-      <text x="${w - 10}" y="${h - 6}" text-anchor="end" font-size="10" fill="#76808d">${lastDate} (max ${maxVal}/day)</text>
+      <text x="${padX}" y="${h - 6}" font-size="10" fill="#76808d">${firstDate}</text>
+      <text x="${w - padX}" y="${h - 6}" text-anchor="end" font-size="10" fill="#76808d">${maxLabel}</text>
     </svg>`;
   }
 
   function renderAdminInvites(invites) {
+    const isIt = state.lang === "it";
     const tbody = $("admin-invites-tbody");
     if (!invites.length) {
-      tbody.innerHTML = `<tr><td colspan="3" class="muted">No invites sent yet.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="3" class="muted">${
+        isIt ? "Nessun invito inviato." : "No invites sent yet."
+      }</td></tr>`;
       return;
     }
+    const statusLabel = (st) => {
+      if (!isIt) return st;
+      if (st === "accepted") return "accettato";
+      if (st === "pending") return "in attesa";
+      if (st === "revoked") return "revocato";
+      return st;
+    };
     tbody.innerHTML = invites
       .slice(0, 40)
       .map((inv) => {
@@ -754,12 +876,16 @@
           st === "accepted" ? "badge-green" : st === "pending" ? "badge-amber" : "badge-neutral";
         const actions =
           st === "pending"
-            ? `<button class="btn btn-secondary btn-xs" data-resend-inv="${escHtml(inv.token_hash)}">Resend</button>
-               <button class="btn btn-danger btn-xs" data-revoke-inv="${escHtml(inv.token_hash)}">Revoke</button>`
+            ? `<button class="btn btn-secondary btn-xs" data-resend-inv="${escHtml(inv.token_hash)}">${
+                isIt ? "Reinvia" : "Resend"
+              }</button>
+               <button class="btn btn-danger btn-xs" data-revoke-inv="${escHtml(inv.token_hash)}">${
+                isIt ? "Revoca" : "Revoke"
+              }</button>`
             : `<span class="muted">—</span>`;
         return `<tr>
           <td><strong>${escHtml(inv.email)}</strong></td>
-          <td><span class="badge ${badgeCls}">${escHtml(st)}</span></td>
+          <td><span class="badge ${badgeCls}">${escHtml(statusLabel(st))}</span></td>
           <td style="white-space:nowrap">${actions}</td>
         </tr>`;
       })
@@ -767,25 +893,41 @@
   }
 
   function renderAdminUsers(users) {
+    const isIt = state.lang === "it";
     const tbody = $("admin-users-tbody");
     if (!users.length) {
-      tbody.innerHTML = `<tr><td colspan="5" class="muted">No registered users yet.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" class="muted">${
+        isIt ? "Nessun utente registrato." : "No registered users yet."
+      }</td></tr>`;
       return;
     }
     tbody.innerHTML = users
       .map((u) => {
+        const email = u.email || u._id || "";
+        const displayName = u.name || email.split("@")[0] || "—";
         const isOwner = u.role === "admin";
         const active = (u.status || "active") === "active";
         const badgeCls = active ? "badge-green" : "badge-red";
+        const statusText = active
+          ? isIt
+            ? "attivo"
+            : "active"
+          : isIt
+            ? "disabilitato"
+            : "disabled";
         const actions = isOwner
           ? `<span class="badge badge-neutral">Admin</span>`
-          : `<button class="btn btn-secondary btn-xs" data-toggle-user="${escHtml(u.email)}" data-next-status="${active ? "disabled" : "active"}">${active ? "Disable" : "Enable"}</button>
-             <button class="btn btn-danger btn-xs" data-delete-user="${escHtml(u.email)}">Delete</button>`;
+          : `<button class="btn btn-secondary btn-xs" data-toggle-user="${escHtml(email)}" data-next-status="${active ? "disabled" : "active"}">${
+              active ? (isIt ? "Disabilita" : "Disable") : isIt ? "Riattiva" : "Enable"
+            }</button>
+             <button class="btn btn-danger btn-xs" data-delete-user="${escHtml(email)}">${
+              isIt ? "Elimina" : "Delete"
+            }</button>`;
         return `<tr>
-          <td><strong>${escHtml(u.name || u.email)}</strong><div class="muted" style="font-size:0.75rem">${escHtml(u.email)}</div></td>
+          <td><strong>${escHtml(displayName)}</strong><div class="muted" style="font-size:0.75rem">${escHtml(email)}</div></td>
           <td>${Number(u.route_count_total || 0)}</td>
           <td><span class="mono">${escHtml(u.last_app_version || "web")}</span></td>
-          <td><span class="badge ${badgeCls}">${escHtml(u.status || "active")}</span></td>
+          <td><span class="badge ${badgeCls}">${escHtml(statusText)}</span></td>
           <td style="white-space:nowrap">${actions}</td>
         </tr>`;
       })
@@ -793,23 +935,39 @@
   }
 
   function renderAdminFeedback(items) {
+    const isIt = state.lang === "it";
     const tbody = $("admin-feedback-tbody");
     if (!items.length) {
-      tbody.innerHTML = `<tr><td colspan="5" class="muted">No reports in this filter.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" class="muted">${
+        isIt ? "Nessuna segnalazione in questo filtro." : "No reports in this filter."
+      }</td></tr>`;
       return;
     }
+    const catLabel = (cat) => {
+      if (cat === "route_issue") return isIt ? "Percorso" : "Route";
+      if (cat === "ztl_error") return "ZTL";
+      if (cat === "crash") return isIt ? "Bug app" : "App bug";
+      return isIt ? "Altro" : "Other";
+    };
     tbody.innerHTML = items
       .map((fb) => {
         const isOpen = (fb.status || "open") === "open";
         const fid = fb.id || fb._id;
+        const stLabel = isOpen
+          ? isIt
+            ? "aperta"
+            : "open"
+          : isIt
+            ? "risolta"
+            : "resolved";
         return `<tr>
-          <td><span class="badge badge-neutral">${escHtml(fb.category)}</span></td>
+          <td><span class="badge badge-neutral">${escHtml(catLabel(fb.category))}</span></td>
           <td>${escHtml(fb.message)}<div class="muted" style="font-size:0.75rem">${escHtml(fb.user_email || "")}</div></td>
           <td>${escHtml(fb.corridor_label || "—")}<div class="mono">${escHtml(fb.app_version || "")}</div></td>
-          <td><span class="badge ${isOpen ? "badge-amber" : "badge-green"}">${escHtml(fb.status || "open")}</span></td>
+          <td><span class="badge ${isOpen ? "badge-amber" : "badge-green"}">${escHtml(stLabel)}</span></td>
           <td>
             <button class="btn btn-secondary btn-xs" data-fb-id="${escHtml(fid)}" data-fb-next="${isOpen ? "resolved" : "open"}">
-              ${isOpen ? "Resolve" : "Reopen"}
+              ${isOpen ? (isIt ? "Risolvi" : "Resolve") : isIt ? "Riapri" : "Reopen"}
             </button>
           </td>
         </tr>`;
@@ -1000,8 +1158,12 @@
         $("admin-invite-email").value = "";
         const delivered = res.email_delivery && res.email_delivery.sent;
         $("admin-invite-msg").textContent = delivered
-          ? `Invite email sent to ${res.invite.email}. You can also copy the link below:`
-          : `Invite created for ${res.invite.email} (email provider not configured yet — share this link directly):`;
+          ? state.lang === "it"
+            ? `Email di invito inviata a ${res.invite.email}. Puoi anche copiare il link qui sotto:`
+            : `Invite email sent to ${res.invite.email}. You can also copy the link below:`
+          : state.lang === "it"
+            ? `Invito creato per ${res.invite.email} (provider email non configurato — condividi direttamente questo link):`
+            : `Invite created for ${res.invite.email} (email provider not configured yet — share this link directly):`;
         $("admin-invite-url-copy").value = res.invite_url;
         $("admin-invite-result").classList.remove("hidden");
         await loadAdminDashboard();
@@ -1014,8 +1176,8 @@
       const val = $("admin-invite-url-copy").value;
       if (!val) return;
       await navigator.clipboard.writeText(val).catch(() => {});
-      $("copy-invite-url-btn").textContent = "Copied ✓";
-      setTimeout(() => ($("copy-invite-url-btn").textContent = "Copy"), 1500);
+      $("copy-invite-url-btn").textContent = t("copied_btn");
+      setTimeout(() => ($("copy-invite-url-btn").textContent = t("copy_btn")), 1500);
     });
 
     // Admin Traffic Budget Controls
@@ -1051,7 +1213,13 @@
           method: "PATCH",
           body: JSON.stringify({ play_internal_url: $("admin-play-url-input").value.trim() }),
         });
-        showAlert("admin-alert", "Google Play Internal Testing URL saved.", "success");
+        showAlert(
+          "admin-alert",
+          state.lang === "it"
+            ? "Link Google Play Internal Testing salvato."
+            : "Google Play Internal Testing URL saved.",
+          "success"
+        );
       } catch (err) {
         showAlert("admin-alert", err.message, "error");
       }
@@ -1077,7 +1245,10 @@
       try {
         if (resendId) {
           const res = await apiFetch(`/api/admin/invites/${encodeURIComponent(resendId)}/resend`, { method: "POST" });
-          $("admin-invite-msg").textContent = `Fresh invite link generated for ${res.invite.email}:`;
+          $("admin-invite-msg").textContent =
+            state.lang === "it"
+              ? `Nuovo link di invito generato per ${res.invite.email}:`
+              : `Fresh invite link generated for ${res.invite.email}:`;
           $("admin-invite-url-copy").value = res.invite_url;
           $("admin-invite-result").classList.remove("hidden");
           await loadAdminDashboard();
@@ -1092,7 +1263,9 @@
           });
           await loadAdminDashboard();
         } else if (deleteUser) {
-          if (!window.confirm(`Remove user ${deleteUser}?`)) return;
+          const confirmMsg =
+            state.lang === "it" ? `Eliminare l'utente ${deleteUser}?` : `Remove user ${deleteUser}?`;
+          if (!window.confirm(confirmMsg)) return;
           await apiFetch(`/api/admin/users/${encodeURIComponent(deleteUser)}`, { method: "DELETE" });
           await loadAdminDashboard();
         } else if (fbId) {

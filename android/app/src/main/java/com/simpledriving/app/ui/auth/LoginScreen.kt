@@ -164,7 +164,7 @@ fun LoginScreen(
                                         } else {
                                             "Google Sign-In needs the Android OAuth Client ID (SHA-1) registered in GCP Console, or sign in with email & password below."
                                         }
-                                        else -> err.message ?: "Google Sign-In failed"
+                                        else -> err.message ?: if (isIt) "Accesso con Google non riuscito" else "Google Sign-In failed"
                                     }
                                 }
                             }

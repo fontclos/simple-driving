@@ -28,6 +28,7 @@ import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
@@ -438,8 +439,15 @@ private fun ensureRouteLayers(style: Style) {
     if (style.getLayer("sd-pins-circle") == null) {
         style.addLayer(
             CircleLayer("sd-pins-circle", SRC_PINS).withProperties(
-                circleRadius(8.0f),
-                circleColor(AndroidColor.parseColor("#1A73E8")),
+                circleRadius(8.5f),
+                circleColor(
+                    Expression.match(
+                        Expression.get("kind"),
+                        Expression.literal("origin"), Expression.color(AndroidColor.parseColor("#1E8E3E")),
+                        Expression.literal("dest"), Expression.color(AndroidColor.parseColor("#EA4335")),
+                        Expression.color(AndroidColor.parseColor("#1A73E8")),
+                    )
+                ),
                 circleStrokeWidth(3.0f),
                 circleStrokeColor(AndroidColor.WHITE),
             )

@@ -128,7 +128,7 @@ async def record_route_kpi(
         await DB.increment_fields("kpi_daily", day, increments, set_fields=set_fields)
         if user_email:
             email_key = user_email.strip().lower()
-            user_set: dict[str, Any] = {"last_seen_at": utc_now_iso()}
+            user_set: dict[str, Any] = {"email": email_key, "last_seen_at": utc_now_iso()}
             if app_version:
                 user_set["last_app_version"] = app_version.strip()[:32]
             await DB.increment_fields("users", email_key, {"route_count_total": 1}, set_fields=user_set)
@@ -163,10 +163,11 @@ async def record_client_event(
     try:
         await DB.increment_fields("kpi_daily", day, increments, set_fields={"date": day, "updated_at": utc_now_iso()})
         if user_email and app_version:
+            email_key = user_email.strip().lower()
             await DB.set_doc(
                 "users",
-                user_email.strip().lower(),
-                {"last_seen_at": utc_now_iso(), "last_app_version": app_version.strip()[:32]},
+                email_key,
+                {"email": email_key, "last_seen_at": utc_now_iso(), "last_app_version": app_version.strip()[:32]},
                 merge=True,
             )
     except Exception as exc:

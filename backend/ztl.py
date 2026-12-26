@@ -293,10 +293,13 @@ def evaluate_active_ztls(
                     else ("destinazione" if locale == "it" else "destination")
                 )
             )
+            clean_desc = desc.strip().rstrip(".")
+            if clean_desc:
+                clean_desc = clean_desc[0].lower() + clean_desc[1:]
             msg = (
-                f"Attenzione: la tua {which} è dentro {z.name} durante questo orario ({desc})"
+                f"Attenzione: la tua {which} è dentro {z.name} in questo orario — {clean_desc}."
                 if locale == "it"
-                else f"Heads-up: your {which} is inside {z.name} at this time ({desc})"
+                else f"Heads-up: your {which} is inside {z.name} at this time — {clean_desc}."
             )
             warnings.append(
                 ZtlWarning(

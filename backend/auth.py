@@ -305,6 +305,20 @@ class UserInviteManager:
                         "route_count_total": 0,
                     },
                 )
+            else:
+                patch: dict[str, Any] = {}
+                if not existing.get("email"):
+                    patch["email"] = owner
+                if not existing.get("name"):
+                    patch["name"] = owner.split("@")[0]
+                if existing.get("role") != "admin":
+                    patch["role"] = "admin"
+                if not existing.get("status"):
+                    patch["status"] = "active"
+                if not existing.get("created_at"):
+                    patch["created_at"] = utc_now_iso()
+                if patch:
+                    await DB.set_doc("users", owner, patch, merge=True)
         except Exception as exc:
             print(f"[auth] ensure_owner_record skipped: {exc}", flush=True)
 
@@ -583,10 +597,15 @@ class UserInviteManager:
 
     async def list_users(self) -> list[dict[str, Any]]:
         await self.ensure_owner_record()
+        owner = get_owner_email()
         rows = await DB.list_docs("users", page_size=500)
         sanitized = []
         for r in rows:
             item = {k: v for k, v in r.items() if k != "password_hash"}
+            if not item.get("email") and item.get("_id"):
+                item["email"] = str(item["_id"]).lower()
+            if owner and str(item.get("email", "")).lower() == owner:
+                item["role"] = "admin"
             item["has_password"] = bool(r.get("password_hash"))
             sanitized.append(item)
         sanitized.sort(key=lambda r: str(r.get("created_at", "")), reverse=True)

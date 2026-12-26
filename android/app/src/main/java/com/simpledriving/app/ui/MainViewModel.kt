@@ -179,7 +179,8 @@ class MainViewModel(
                 }
                 .onFailure { err ->
                     _uiState.update {
-                        it.copy(authLoading = false, authError = err.message ?: "Login failed")
+                        val fallback = if (it.locale == "it") "Accesso non riuscito" else "Login failed"
+                        it.copy(authLoading = false, authError = err.message ?: fallback)
                     }
                 }
         }
@@ -197,7 +198,8 @@ class MainViewModel(
                 }
                 .onFailure { err ->
                     _uiState.update {
-                        it.copy(authLoading = false, authError = err.message ?: "Google Sign-In failed")
+                        val fallback = if (it.locale == "it") "Accesso con Google non riuscito" else "Google Sign-In failed"
+                        it.copy(authLoading = false, authError = err.message ?: fallback)
                     }
                 }
         }
@@ -474,9 +476,10 @@ class MainViewModel(
                 }
             }.onFailure { err ->
                 _uiState.update {
+                    val fallback = if (it.locale == "it") "Impossibile calcolare il percorso" else "Could not plan route"
                     it.copy(
                         isPlanning = false,
-                        plannerError = err.message ?: "Could not plan route",
+                        plannerError = err.message ?: fallback,
                     )
                 }
             }
@@ -514,6 +517,7 @@ class MainViewModel(
                 locale = state.locale,
                 ztlWarnings = resp.ztlWarnings,
                 hasLocationPermission = hasLocationPermission,
+                hasReturnLeg = resp.includeReturn,
             )
         }
     }
@@ -536,16 +540,16 @@ class MainViewModel(
                 locale = state.locale,
                 ztlWarnings = decoded.ztlWarnings.filter { it.leg == "return" },
                 hasLocationPermission = hasLocationPermission,
+                hasReturnLeg = false,
             )
         }
     }
 
     fun endNavigation() {
         val nav = navigationController.state.value
-        val wasOutbound = !nav.isReturnLeg
-        val isRoundTrip = _uiState.value.routeResponse?.includeReturn ?: (_uiState.value.savedTrip != null)
+        val shouldSaveReturn = !nav.isReturnLeg && nav.hasReturnLeg
         navigationController.stopNavigation()
-        if (wasOutbound && isRoundTrip) {
+        if (shouldSaveReturn) {
             viewModelScope.launch {
                 runCatching { repository.markReadyForReturn() }
             }

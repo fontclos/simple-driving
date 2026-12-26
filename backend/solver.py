@@ -88,15 +88,20 @@ def _beeline_m(a: LatLon, b: LatLon) -> float:
     return 2.0 * r * math.atan2(math.sqrt(h), math.sqrt(max(0.0, 1.0 - h)))
 
 
-def _friendly_gh_error(status_code: int, body_text: str) -> Exception:
+def _friendly_gh_error(status_code: int, body_text: str, locale: str = "en") -> Exception:
     low = body_text.lower()
+    is_it = locale == "it"
     if "pointoutofbounds" in low or "pointnotfound" in low or "cannot find point" in low:
         return RouteValidationError(
-            "One of those points is outside the Northern Italy map area (or not near a drivable road)."
+            "Uno dei punti selezionati è fuori dall'area del Nord Italia (o non è vicino a una strada carrabile)."
+            if is_it
+            else "One of those points is outside the Northern Italy map area (or not near a drivable road)."
         )
     if "connectionnotfound" in low or "connection between locations not found" in low:
         return RouteValidationError(
-            "No drivable car route connects those two points. Try moving the pins onto main roads."
+            "Nessun percorso carrabile collega questi due punti. Prova a spostare i segnaposto su strade principali."
+            if is_it
+            else "No drivable car route connects those two points. Try moving the pins onto main roads."
         )
     return GraphHopperError(f"Routing engine error (HTTP {status_code}): {body_text[:200]}")
 
@@ -145,12 +150,16 @@ async def _gh_route(
 
     resp = await client.post(f"{GRAPHHOPPER_URL}/route", json=payload, timeout=30.0)
     if resp.status_code != 200:
-        raise _friendly_gh_error(resp.status_code, resp.text)
+        raise _friendly_gh_error(resp.status_code, resp.text, locale=locale)
 
     data = resp.json()
     paths = data.get("paths", [])
     if not paths:
-        raise RouteValidationError("No drivable route found between those two locations.")
+        raise RouteValidationError(
+            "Nessun percorso carrabile trovato tra questi due punti."
+            if locale == "it"
+            else "No drivable route found between those two locations."
+        )
     return paths
 
 
@@ -211,7 +220,11 @@ async def solve_round_trip_core(req: RoundTripRequest, *, bypass_cache: bool = F
 
     beeline = _beeline_m(a, b)
     if beeline < 30.0:
-        raise RouteValidationError("Starting point and destination are at the same spot — choose two different places.")
+        raise RouteValidationError(
+            "Partenza e destinazione coincidono — scegli due punti diversi."
+            if locale == "it"
+            else "Starting point and destination are at the same spot — choose two different places."
+        )
 
     # Evaluate time-dependent ZTLs for outbound and return legs (Europe/Rome + Italian holidays)
     out_dt = parse_rome_time(req.departure_time)
@@ -624,7 +637,11 @@ async def solve_simple_reroute(req: RerouteRequest) -> RerouteResponse:
 
     beeline = _beeline_m(a, b)
     if beeline < 25.0:
-        raise RouteValidationError("Already at destination.")
+        raise RouteValidationError(
+            "Sei già arrivato a destinazione."
+            if locale == "it"
+            else "Already at destination."
+        )
 
     travel_dt = parse_rome_time(req.departure_time)
     if prefs.avoid_ztl:

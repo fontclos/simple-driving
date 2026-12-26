@@ -456,7 +456,13 @@ def _apply_estimates_to_pair(
     )
 
 
-def _fallback_notice_for(reason: str) -> str:
+def _fallback_notice_for(reason: str, locale: str = "en") -> str:
+    if locale == "it":
+        if reason == "offline":
+            return "Traffico live non raggiungibile — mostrati i tempi stimati offline"
+        if reason == "quota_exceeded":
+            return "Budget settimanale traffico live raggiunto — mostrati i tempi stimati"
+        return "Traffico live non disponibile — mostrati i tempi stimati"
     if reason == "offline":
         return "No live traffic connection — showing estimated offline times"
     if reason == "quota_exceeded":
@@ -504,6 +510,7 @@ async def enrich_response_with_live_traffic(
     resp: RoundTripResponse,
     *,
     bypass_cache: bool = False,
+    locale: str = "en",
 ) -> RoundTripResponse:
     """
     Enrich EVERY displayed route pair (recommended, alternatives, fastest_baseline)
@@ -516,7 +523,7 @@ async def enrich_response_with_live_traffic(
         return resp.model_copy(
             update={
                 "traffic_status": "unavailable",
-                "traffic_notice": _fallback_notice_for("unavailable"),
+                "traffic_notice": _fallback_notice_for("unavailable", locale),
             }
         )
 
@@ -540,10 +547,15 @@ async def enrich_response_with_live_traffic(
         rt_settings = await get_runtime_settings()
         WEEKLY_BUDGET.cap = int(rt_settings.get("weekly_traffic_cap", WEEKLY_ROUTES_CAP))
         if rt_settings.get("traffic_paused"):
+            paused_msg = (
+                "Il traffico live è temporaneamente in pausa — mostrati i tempi stradali stimati."
+                if locale == "it"
+                else "Live traffic is temporarily paused by the administrator — showing estimated road times."
+            )
             return resp.model_copy(
                 update={
                     "traffic_status": "paused",
-                    "traffic_notice": "Live traffic is temporarily paused by the administrator — showing estimated road times.",
+                    "traffic_notice": paused_msg,
                 }
             )
     except Exception:
@@ -567,7 +579,7 @@ async def enrich_response_with_live_traffic(
         return resp.model_copy(
             update={
                 "traffic_status": "quota_exceeded",
-                "traffic_notice": _fallback_notice_for("quota_exceeded"),
+                "traffic_notice": _fallback_notice_for("quota_exceeded", locale),
             }
         )
 
@@ -616,7 +628,7 @@ async def enrich_response_with_live_traffic(
         return resp.model_copy(
             update={
                 "traffic_status": reason,
-                "traffic_notice": _fallback_notice_for(reason),
+                "traffic_notice": _fallback_notice_for(reason, locale),
             }
         )
 

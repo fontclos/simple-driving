@@ -972,7 +972,7 @@ async def reverse(
 
 # Serve bilingual Simple Driving Web Portal (Landing, Invite Registration, Download Hub & Admin KPIs)
 if WEB_DIR.exists():
-    @app.get("/privacy", include_in_schema=False)
+    @app.api_route("/privacy", methods=["GET", "HEAD"], include_in_schema=False)
     async def serve_privacy_policy() -> FileResponse:
         return FileResponse(WEB_DIR / "privacy.html")
 

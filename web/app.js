@@ -42,10 +42,10 @@
       s3_title: "Clear 3D turn-by-turn HUD & autovelox alerts",
       s3_desc:
         "Built for glanceability at highway and city speeds: high-contrast maneuver cards, Italian roundabout exit counts, posted speed limits, and calm Italian or English voice prompts.",
-      s3_p1: "Explicit roundabout exit badges (e.g. 2ª uscita) plus a \"Then\" preview for the following turn",
-      s3_p2: "Authentic Italian circular speed limit sign paired with live GPS speed and OSM autovelox warnings",
+      s3_p1: "Explicit roundabout exit badges (e.g. Exit 2) plus a \"Then\" preview for the following turn",
+      s3_p2: "Authentic Italian circular speed limit sign paired with live GPS speed and OSM speed-camera warnings",
       s3_p3: "Off-route rerouting pulls you calmly back onto your simple corridor rather than cutting through alleys",
-      shot_hud_caption: "3D Driving HUD · Roundabout exit badge, Italian speed sign & 350 m autovelox alert",
+      shot_hud_caption: "3D Driving HUD · Roundabout exit badge, Italian speed sign & 350 m speed-camera alert",
       s4_title: "Native Android Auto, designed like Google Maps",
       s4_desc:
         "Plug into your car or connect wirelessly: Simple Driving runs natively on your head unit with clean map pan/zoom controls, route overview, active ZTL shading, and one-tap Return Trip when parked.",
@@ -128,8 +128,21 @@
       users_desc: "Manage active accounts, app versions, and per-user route counts.",
       queue_title: "User Feedback & Route Issues Queue",
       queue_desc: "Reports submitted from Android and the web portal.",
+      copy_btn: "Copy",
+      th_status: "Status",
+      th_actions: "Actions",
+      th_user: "User",
+      th_routes: "Routes",
+      th_category: "Category",
+      th_message: "Message",
+      th_corridor_ver: "Corridor / Version",
+      filter_open: "Open",
+      filter_resolved: "Resolved",
+      filter_all: "All",
+      footer_brand: "Simple Driving · Northern Italy Beta",
       footer_privacy: "Privacy-first telemetry · Zero raw GPS tracks stored on server",
       footer_policy_link: "Privacy Policy",
+      page_title: "Simple Driving — Calm, Symmetric Driving for Northern Italy",
     },
     it: {
       nav_portal: "App e Download",
@@ -255,8 +268,21 @@
       users_desc: "Gestisci account attivi, versioni app e numero di percorsi per utente.",
       queue_title: "Coda Segnalazioni e Bug",
       queue_desc: "Segnalazioni inviate dall'app Android e dal portale web.",
+      copy_btn: "Copia",
+      th_status: "Stato",
+      th_actions: "Azioni",
+      th_user: "Utente",
+      th_routes: "Percorsi",
+      th_category: "Categoria",
+      th_message: "Messaggio",
+      th_corridor_ver: "Tratta / Versione",
+      filter_open: "Aperte",
+      filter_resolved: "Risolte",
+      filter_all: "Tutte",
+      footer_brand: "Simple Driving · Beta Nord Italia",
       footer_privacy: "Telemetria privacy-first · Nessuna traccia GPS salvata sul server",
       footer_policy_link: "Privacy",
+      page_title: "Simple Driving — Guida Semplice e Simmetrica nel Nord Italia",
     },
   };
 
@@ -281,8 +307,14 @@
     return (I18N[state.lang] && I18N[state.lang][key]) || I18N.en[key] || key;
   }
 
+  function shotUrlFor(name) {
+    const suffix = state.lang === "en" ? "-en" : "";
+    return `/screenshots/screen-${name}${suffix}.png`;
+  }
+
   function applyTranslations() {
     document.documentElement.lang = state.lang;
+    document.title = t("page_title");
     $("lang-toggle-btn").textContent = state.lang === "it" ? "EN" : "IT";
     document.querySelectorAll("[data-i18n]").forEach((el) => {
       const k = el.getAttribute("data-i18n");
@@ -294,6 +326,18 @@
         el.textContent = val;
       }
     });
+    document.querySelectorAll("img[data-shot]").forEach((img) => {
+      const name = img.getAttribute("data-shot");
+      if (name) img.src = shotUrlFor(name);
+    });
+    document.querySelectorAll("[data-lightbox-src][data-shot]").forEach((btn) => {
+      const name = btn.getAttribute("data-shot");
+      if (name) btn.setAttribute("data-lightbox-src", shotUrlFor(name));
+    });
+    const ctaBtn = $("hero-signin-btn");
+    if (ctaBtn && state.user) {
+      ctaBtn.textContent = state.lang === "it" ? "Apri App e Download" : "Open App & Download";
+    }
   }
 
   function escHtml(s) {

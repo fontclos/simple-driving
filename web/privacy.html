@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="it">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -77,29 +77,6 @@
         font-weight: 500;
         line-height: 1.55;
       }
-      .policy-lang-tabs {
-        display: inline-flex;
-        gap: 6px;
-      }
-      .policy-lang-tabs a {
-        padding: 6px 12px;
-        border-radius: 999px;
-        font-size: 0.82rem;
-        font-weight: 600;
-        border: 1px solid var(--border);
-        color: var(--ink);
-        background: var(--surface);
-      }
-      .policy-lang-tabs a:hover {
-        background: var(--blue-soft);
-        border-color: var(--blue);
-        text-decoration: none;
-      }
-      .policy-divider {
-        margin: 44px 0 36px;
-        border: 0;
-        border-top: 1px solid var(--divider);
-      }
       @media (max-width: 640px) {
         .policy-card {
           padding: 24px 18px;
@@ -119,8 +96,8 @@
           <span>Simple Driving</span>
         </a>
         <nav class="header-nav" aria-label="Privacy navigation">
-          <a href="/" class="nav-btn">Home</a>
-          <a href="#italiano" class="lang-toggle">IT</a>
+          <a id="policy-home-nav" href="/" class="nav-btn">Home</a>
+          <button id="policy-lang-btn" class="lang-toggle" type="button" aria-label="Switch language">EN</button>
         </nav>
       </div>
     </header>
@@ -128,20 +105,16 @@
     <main class="policy-main">
       <div class="container">
         <article class="policy-card">
-          <div class="policy-top">
-            <div>
-              <h1>Privacy Policy</h1>
-              <p class="policy-meta">
-                Simple Driving (Android, Android Auto &amp; Web Portal) · Package: <code>com.simpledriving.app</code> · Effective: December 26, 2026
-              </p>
+          <section id="policy-en" class="policy-body" lang="en">
+            <div class="policy-top">
+              <div>
+                <h1>Privacy Policy</h1>
+                <p class="policy-meta">
+                  Simple Driving (Android, Android Auto &amp; Web Portal) · Package: <code>com.simpledriving.app</code> · Effective: December 26, 2026
+                </p>
+              </div>
             </div>
-            <div class="policy-lang-tabs">
-              <a href="#english">English</a>
-              <a href="#italiano">Italiano</a>
-            </div>
-          </div>
 
-          <section id="english" class="policy-body">
             <div class="policy-summary">
               <strong>Plain-language summary:</strong> Simple Driving is a private, invite-only navigation app for Northern Italy. We do not sell your data, we do not run ads or third-party trackers, and we never store your raw GPS location history or saved places on our servers.
             </div>
@@ -187,10 +160,16 @@
             </p>
           </section>
 
-          <hr class="policy-divider" />
+          <section id="policy-it" class="policy-body hidden" lang="it">
+            <div class="policy-top">
+              <div>
+                <h1>Informativa sulla Privacy</h1>
+                <p class="policy-meta">
+                  Simple Driving (Android, Android Auto e Portale Web) · Pacchetto: <code>com.simpledriving.app</code> · In vigore dal 26 dicembre 2026
+                </p>
+              </div>
+            </div>
 
-          <section id="italiano" class="policy-body" lang="it">
-            <h1 style="font-size: clamp(1.5rem, 2.8vw, 1.95rem); margin-bottom: 14px">Informativa sulla Privacy</h1>
             <div class="policy-summary">
               <strong>In sintesi:</strong> Simple Driving è un'app di navigazione privata su invito per il Nord Italia. Non vendiamo dati, non usiamo pubblicità o tracker di terze parti e non salviamo mai la tua cronologia GPS o i tuoi indirizzi salvati sui nostri server.
             </div>
@@ -229,6 +208,11 @@
             <p>
               Le richieste di calcolo percorso sono elaborate in memoria e mantenute in cache temporanea fino a 10 minuti senza associazione alla tua identità. Puoi richiedere in qualsiasi momento la cancellazione immediata del tuo account contattando l'amministratore tramite l'email di invito o il modulo di segnalazione nell'app. I luoghi locali possono essere rimossi in qualsiasi momento dalle impostazioni Android o disinstallando l'app.
             </p>
+
+            <h2>5. Contatti</h2>
+            <p>
+              Per domande sulla privacy o richieste di cancellazione dell'account, contatta l'amministratore di Simple Driving tramite il modulo segnalazioni del portale o l'email di invito.
+            </p>
           </section>
         </article>
       </div>
@@ -236,9 +220,41 @@
 
     <footer class="site-footer">
       <div class="container footer-inner">
-        <span>Simple Driving · Northern Italy Beta</span>
-        <a href="/">Back to Simple Driving</a>
+        <span id="policy-footer-brand">Simple Driving · Beta Nord Italia</span>
+        <a id="policy-footer-back" href="/">Torna a Simple Driving</a>
       </div>
     </footer>
+
+    <script>
+      (() => {
+        function detectLang() {
+          const saved = localStorage.getItem("sd_lang");
+          if (saved === "it" || saved === "en") return saved;
+          return (navigator.language || "it").toLowerCase().startsWith("en") ? "en" : "it";
+        }
+        let lang = detectLang();
+        function render() {
+          document.documentElement.lang = lang;
+          const isIt = lang === "it";
+          document.title = isIt ? "Informativa sulla Privacy — Simple Driving" : "Privacy Policy — Simple Driving";
+          document.getElementById("policy-it").classList.toggle("hidden", !isIt);
+          document.getElementById("policy-en").classList.toggle("hidden", isIt);
+          document.getElementById("policy-lang-btn").textContent = isIt ? "EN" : "IT";
+          document.getElementById("policy-home-nav").textContent = isIt ? "Home" : "Home";
+          document.getElementById("policy-footer-brand").textContent = isIt
+            ? "Simple Driving · Beta Nord Italia"
+            : "Simple Driving · Northern Italy Beta";
+          document.getElementById("policy-footer-back").textContent = isIt
+            ? "Torna a Simple Driving"
+            : "Back to Simple Driving";
+        }
+        document.getElementById("policy-lang-btn").addEventListener("click", () => {
+          lang = lang === "it" ? "en" : "it";
+          localStorage.setItem("sd_lang", lang);
+          render();
+        });
+        render();
+      })();
+    </script>
   </body>
 </html>

@@ -581,7 +581,12 @@ async def solve_round_trip(req: RoundTripRequest) -> RoundTripResponse:
     if req.include_traffic:
         from traffic import enrich_response_with_live_traffic
 
-        enriched = await enrich_response_with_live_traffic(req.origin, req.destination, resp)
+        enriched = await enrich_response_with_live_traffic(
+            req.origin,
+            req.destination,
+            resp,
+            locale=req.locale,
+        )
         elapsed_ms = max(1, int((time.perf_counter() - t0) * 1000))
         return enriched.model_copy(update={"compute_time_ms": elapsed_ms})
 

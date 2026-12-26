@@ -69,12 +69,14 @@
               <button
                 type="button"
                 class="hero-car-wrap zoomable-shot"
+                data-shot="android-auto"
                 data-lightbox-src="/screenshots/screen-android-auto.png"
                 data-lightbox-caption-key="shot_auto_caption"
                 aria-label="Enlarge Android Auto screenshot"
               >
                 <div class="car-bezel">
                   <img
+                    data-shot="android-auto"
                     src="/screenshots/screen-android-auto.png"
                     alt="Simple Driving running on Android Auto widescreen head unit"
                     width="960"
@@ -87,12 +89,14 @@
               <button
                 type="button"
                 class="hero-phone-wrap zoomable-shot"
+                data-shot="roundtrip"
                 data-lightbox-src="/screenshots/screen-roundtrip.png"
                 data-lightbox-caption-key="shot_roundtrip_caption"
                 aria-label="Enlarge Android phone route planner screenshot"
               >
                 <div class="phone-bezel">
                   <img
+                    data-shot="roundtrip"
                     src="/screenshots/screen-roundtrip.png"
                     alt="Simple Driving Android phone app planning Torino to Alba round-trip"
                     width="390"
@@ -154,10 +158,12 @@
                   <button
                     type="button"
                     class="device-card device-phone zoomable-shot"
+                    data-shot="roundtrip"
                     data-lightbox-src="/screenshots/screen-roundtrip.png"
                     data-lightbox-caption-key="shot_roundtrip_caption"
                   >
                     <img
+                      data-shot="roundtrip"
                       src="/screenshots/screen-roundtrip.png"
                       alt="Torino to Alba symmetric round-trip planner on Android"
                       loading="lazy"
@@ -189,10 +195,12 @@
                   <button
                     type="button"
                     class="device-card device-phone zoomable-shot"
+                    data-shot="ztl"
                     data-lightbox-src="/screenshots/screen-ztl.png"
                     data-lightbox-caption-key="shot_ztl_caption"
                   >
                     <img
+                      data-shot="ztl"
                       src="/screenshots/screen-ztl.png"
                       alt="Torino ZTL Centrale and ZTL Romana live avoidance on weekday morning"
                       loading="lazy"
@@ -215,8 +223,8 @@
                     Built for glanceability at highway and city speeds: high-contrast maneuver cards, Italian roundabout exit counts, posted speed limits, and calm Italian or English voice prompts.
                   </p>
                   <ul class="showcase-points">
-                    <li data-i18n="s3_p1">Explicit roundabout exit badges (e.g. 2ª uscita) plus a "Then" preview for the following turn</li>
-                    <li data-i18n="s3_p2">Authentic Italian circular speed limit sign paired with live GPS speed and OSM autovelox warnings</li>
+                    <li data-i18n="s3_p1">Explicit roundabout exit badges (e.g. Exit 2) plus a "Then" preview for the following turn</li>
+                    <li data-i18n="s3_p2">Authentic Italian circular speed limit sign paired with live GPS speed and OSM speed-camera warnings</li>
                     <li data-i18n="s3_p3">Off-route rerouting pulls you calmly back onto your simple corridor rather than cutting through alleys</li>
                   </ul>
                 </div>
@@ -224,10 +232,12 @@
                   <button
                     type="button"
                     class="device-card device-phone zoomable-shot"
+                    data-shot="hud"
                     data-lightbox-src="/screenshots/screen-hud.png"
                     data-lightbox-caption-key="shot_hud_caption"
                   >
                     <img
+                      data-shot="hud"
                       src="/screenshots/screen-hud.png"
                       alt="3D Turn-by-Turn Navigation HUD approaching Corso Unità d'Italia roundabout"
                       loading="lazy"
@@ -236,7 +246,7 @@
                     />
                   </button>
                   <p class="media-caption" data-i18n="shot_hud_caption">
-                    3D Driving HUD · Roundabout exit badge, Italian speed sign &amp; 350 m autovelox alert
+                    3D Driving HUD · Roundabout exit badge, Italian speed sign &amp; 350 m speed-camera alert
                   </p>
                 </div>
               </article>
@@ -259,10 +269,12 @@
                   <button
                     type="button"
                     class="device-card device-car zoomable-shot"
+                    data-shot="android-auto"
                     data-lightbox-src="/screenshots/screen-android-auto.png"
                     data-lightbox-caption-key="shot_auto_caption"
                   >
                     <img
+                      data-shot="android-auto"
                       src="/screenshots/screen-android-auto.png"
                       alt="Native Android Auto widescreen navigation screen with live turn guidance"
                       loading="lazy"
@@ -583,7 +595,7 @@
                 <div id="admin-invite-msg"></div>
                 <div style="display: flex; gap: 8px; align-items: center">
                   <input id="admin-invite-url-copy" type="text" readonly style="flex: 1; padding: 6px 8px; border-radius: 6px; border: 1px solid #a8dab5; font-size: 0.78rem" />
-                  <button id="copy-invite-url-btn" class="btn btn-secondary btn-xs" type="button">Copy</button>
+                  <button id="copy-invite-url-btn" class="btn btn-secondary btn-xs" type="button" data-i18n="copy_btn">Copy</button>
                 </div>
               </div>
 
@@ -592,8 +604,8 @@
                   <thead>
                     <tr>
                       <th>Email</th>
-                      <th>Status</th>
-                      <th>Actions</th>
+                      <th data-i18n="th_status">Status</th>
+                      <th data-i18n="th_actions">Actions</th>
                     </tr>
                   </thead>
                   <tbody id="admin-invites-tbody"></tbody>
@@ -608,11 +620,11 @@
                 <table class="data-table">
                   <thead>
                     <tr>
-                      <th>User</th>
-                      <th>Routes</th>
+                      <th data-i18n="th_user">User</th>
+                      <th data-i18n="th_routes">Routes</th>
                       <th>App</th>
-                      <th>Status</th>
-                      <th>Actions</th>
+                      <th data-i18n="th_status">Status</th>
+                      <th data-i18n="th_actions">Actions</th>
                     </tr>
                   </thead>
                   <tbody id="admin-users-tbody"></tbody>
@@ -629,20 +641,20 @@
                 <p class="muted" data-i18n="queue_desc">Reports submitted from Android and the web portal.</p>
               </div>
               <div class="window-pills">
-                <button class="pill-btn active" data-fb-filter="open" type="button">Open</button>
-                <button class="pill-btn" data-fb-filter="resolved" type="button">Resolved</button>
-                <button class="pill-btn" data-fb-filter="all" type="button">All</button>
+                <button class="pill-btn active" data-fb-filter="open" type="button" data-i18n="filter_open">Open</button>
+                <button class="pill-btn" data-fb-filter="resolved" type="button" data-i18n="filter_resolved">Resolved</button>
+                <button class="pill-btn" data-fb-filter="all" type="button" data-i18n="filter_all">All</button>
               </div>
             </div>
             <div class="table-wrap">
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Category</th>
-                    <th>Message</th>
-                    <th>Corridor / Version</th>
-                    <th>Status</th>
-                    <th>Action</th>
+                    <th data-i18n="th_category">Category</th>
+                    <th data-i18n="th_message">Message</th>
+                    <th data-i18n="th_corridor_ver">Corridor / Version</th>
+                    <th data-i18n="th_status">Status</th>
+                    <th data-i18n="th_actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody id="admin-feedback-tbody"></tbody>
@@ -663,7 +675,7 @@
 
     <footer class="site-footer">
       <div class="container footer-inner">
-        <span>Simple Driving · Northern Italy Beta</span>
+        <span data-i18n="footer_brand">Simple Driving · Northern Italy Beta</span>
         <span style="display: inline-flex; align-items: center; gap: 14px; flex-wrap: wrap">
           <span data-i18n="footer_privacy">Privacy-first telemetry · Zero raw GPS tracks stored on server</span>
           <a href="/privacy" data-i18n="footer_policy_link">Privacy Policy</a>
@@ -671,6 +683,6 @@
       </div>
     </footer>
 
-    <script src="/app.js?v=2"></script>
+    <script src="/app.js?v=3"></script>
   </body>
 </html>

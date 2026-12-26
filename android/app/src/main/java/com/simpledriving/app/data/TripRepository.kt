@@ -103,6 +103,7 @@ class TripRepository(
         destination: LatLon,
         preferences: RoutePreferences = com.simpledriving.app.data.model.ALWAYS_CALM_PREFERENCES,
         locale: String,
+        includeReturn: Boolean = true,
         departureTimeIso: String? = null,
         returnTimeIso: String? = null,
     ): RoundTripResponse {
@@ -111,6 +112,7 @@ class TripRepository(
                 origin = origin,
                 destination = destination,
                 preferences = preferences,
+                includeReturn = includeReturn,
                 includeAlternatives = true,
                 includeTraffic = true,
                 departureTime = departureTimeIso,
@@ -121,8 +123,8 @@ class TripRepository(
     }
 
     /**
-     * Persists the chosen A<->B round-trip to Room AND automatically caches vector map tiles
-     * along both outbound and return corridors for offline tunnel/valley resilience.
+     * Persists the chosen A<->B round-trip to Room (when `response.includeReturn` is true)
+     * AND automatically caches vector map tiles along active corridor(s) for tunnel resilience.
      */
     suspend fun saveAndCacheTrip(
         originLabel: String,
@@ -133,21 +135,25 @@ class TripRepository(
         selectedPair: RoundTripPair,
         legState: String = TripLegState.READY_OUTBOUND,
     ) {
-        val jsonStr = ApiClientFactory.json.encodeToString(response)
-        val entity = ActiveTripEntity(
-            id = 1,
-            originLabel = originLabel,
-            originLat = origin.lat,
-            originLon = origin.lon,
-            destLabel = destLabel,
-            destLat = destination.lat,
-            destLon = destination.lon,
-            activePairId = selectedPair.id,
-            legState = legState,
-            responseJson = jsonStr,
-            updatedAtMs = System.currentTimeMillis(),
-        )
-        database.activeTripDao().upsertActiveTrip(entity)
+        if (response.includeReturn) {
+            val jsonStr = ApiClientFactory.json.encodeToString(response)
+            val entity = ActiveTripEntity(
+                id = 1,
+                originLabel = originLabel,
+                originLat = origin.lat,
+                originLon = origin.lon,
+                destLabel = destLabel,
+                destLat = destination.lat,
+                destLon = destination.lon,
+                activePairId = selectedPair.id,
+                legState = legState,
+                responseJson = jsonStr,
+                updatedAtMs = System.currentTimeMillis(),
+            )
+            database.activeTripDao().upsertActiveTrip(entity)
+        } else {
+            database.activeTripDao().clearActiveTrip()
+        }
 
         // Remember recent destination locally on-device
         database.savedPlaceDao().upsert(
@@ -180,7 +186,7 @@ class TripRepository(
         offlineManager.cacheCorridorForTrip(
             styleUrl = DEFAULT_MAP_STYLE_URL,
             outboundCoords = selectedPair.outbound.geometry.coordinates,
-            returnCoords = selectedPair.returnLeg.geometry.coordinates,
+            returnCoords = if (response.includeReturn) selectedPair.returnLeg.geometry.coordinates else emptyList(),
             tripLabel = "$originLabel -> $destLabel",
         )
     }

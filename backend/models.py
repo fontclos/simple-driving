@@ -40,6 +40,10 @@ class RoundTripRequest(BaseModel):
     origin: LatLon
     destination: LatLon
     preferences: RoutePreferences = Field(default_factory=RoutePreferences)
+    include_return: bool = Field(
+        True,
+        description="Plan return leg B->A jointly with outbound (default True). Set False for one-way A->B only.",
+    )
     include_alternatives: bool = True
     include_traffic: bool = True
     departure_time: str | None = Field(
@@ -172,6 +176,7 @@ class RoundTripResponse(BaseModel):
     recommended: RoundTripPair
     fastest_baseline: RoundTripPair
     alternatives: list[RoundTripPair]
+    include_return: bool = True
     compute_time_ms: int
     evaluated_pairs: int
     cached: bool = False

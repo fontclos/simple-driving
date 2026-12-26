@@ -26,7 +26,7 @@ from models import (
     RoundTripRequest,
     RoundTripResponse,
 )
-from scorer import parse_and_score_leg, score_round_trip_pair
+from scorer import parse_and_score_leg, score_one_way_pair, score_round_trip_pair
 from ztl import evaluate_active_ztls, parse_rome_time
 
 GRAPHHOPPER_URL = os.environ.get("GRAPHHOPPER_URL", "http://127.0.0.1:8989")
@@ -66,7 +66,7 @@ def _build_route_cache_key(
         f"{p.avoid_narrow_and_hairpins:.2f},{p.avoid_unpaved_and_ferries:.2f},"
         f"{int(p.avoid_ztl)},{p.symmetry_strength:.2f},"
         f"{p.max_detour_pct:.1f},{p.corridor_radius_m:.0f}|"
-        f"{int(req.include_alternatives)}|{req.locale}|{ztl_sig}"
+        f"{int(req.include_return)}|{int(req.include_alternatives)}|{req.locale}|{ztl_sig}"
     )
 
 
@@ -226,9 +226,12 @@ async def solve_round_trip_core(req: RoundTripRequest, *, bypass_cache: bool = F
         out_ztl_feats, out_ztl_names, out_ztl_warns = evaluate_active_ztls(
             a, b, leg_name="outbound", travel_time_rome=out_dt, locale=locale
         )
-        ret_ztl_feats, ret_ztl_names, ret_ztl_warns = evaluate_active_ztls(
-            b, a, leg_name="return", travel_time_rome=ret_dt, locale=locale
-        )
+        if req.include_return:
+            ret_ztl_feats, ret_ztl_names, ret_ztl_warns = evaluate_active_ztls(
+                b, a, leg_name="return", travel_time_rome=ret_dt, locale=locale
+            )
+        else:
+            ret_ztl_feats, ret_ztl_names, ret_ztl_warns = [], [], []
     else:
         out_ztl_feats, out_ztl_names, out_ztl_warns = [], [], []
         ret_ztl_feats, ret_ztl_names, ret_ztl_warns = [], [], []
@@ -279,6 +282,87 @@ async def solve_round_trip_core(req: RoundTripRequest, *, bypass_cache: bool = F
         if out_ztl_feats
         else None
     )
+    out_full_model = build_simplicity_custom_model(prefs, strength_scale=1.0, ztl_block_features=out_ztl_feats)
+    out_gentle_model = build_simplicity_custom_model(prefs, strength_scale=0.55, ztl_block_features=out_ztl_feats)
+
+    # Fast One-Way A -> B path (skip return-leg GraphHopper queries & corridor matching)
+    if not req.include_return:
+        fast_out_task = _gh_route(client, a, b, custom_model=out_ztl_only_model, epsilon=fast_eps, locale=locale)
+        if is_long:
+            out_light_model = build_simplicity_custom_model(prefs, strength_scale=0.25, ztl_block_features=out_ztl_feats)
+            ow_seed_tasks = [
+                _safe_gh_route(client, a, b, custom_model=out_full_model, alternatives=False, epsilon=seed_eps, locale=locale),
+                _safe_gh_route(client, a, b, custom_model=out_gentle_model, alternatives=False, epsilon=seed_eps, locale=locale),
+                _safe_gh_route(client, a, b, custom_model=out_light_model, alternatives=False, epsilon=seed_eps, locale=locale),
+            ]
+        else:
+            ow_seed_tasks = [
+                _safe_gh_route(client, a, b, custom_model=out_full_model, alternatives=True, max_paths=3, epsilon=seed_eps, locale=locale),
+                _safe_gh_route(client, a, b, custom_model=out_gentle_model, alternatives=False, epsilon=seed_eps, locale=locale),
+            ]
+        ow_results = await asyncio.gather(fast_out_task, *ow_seed_tasks, return_exceptions=True)
+        fast_out_res = ow_results[0]
+        if isinstance(fast_out_res, BaseException):
+            raise fast_out_res
+        fast_out = parse_and_score_leg(fast_out_res[0], prefs)
+        fastest_out_s = fast_out.metrics.duration_s
+        fastest_pair = score_one_way_pair(
+            pair_id="fastest_baseline",
+            strategy_label="Fastest One-Way",
+            outbound=fast_out,
+            fastest_outbound_duration_s=fastest_out_s,
+            prefs=prefs,
+        )
+        ow_seeds_raw: list[tuple[str, LegRoute]] = []
+        for s_idx, res in enumerate(ow_results[1:]):
+            paths = res if not isinstance(res, BaseException) else []
+            for p_idx, path in enumerate(paths):
+                lbl = f"Simple One-Way #{p_idx + 1}" if s_idx == 0 else ("Balanced One-Way" if s_idx == 1 else "Direct One-Way")
+                ow_seeds_raw.append((lbl, parse_and_score_leg(path, prefs)))
+        unique_ow = _dedup_legs(ow_seeds_raw)
+        evaluated_ow: list[RoundTripPair] = [
+            score_one_way_pair(
+                pair_id=f"ow_{label.lower().replace(' ', '_').replace('#', '')}",
+                strategy_label=label,
+                outbound=leg,
+                fastest_outbound_duration_s=fastest_out_s,
+                prefs=prefs,
+            )
+            for label, leg in unique_ow
+        ]
+        evaluated_ow.append(fastest_pair)
+        evaluated_ow.sort(key=lambda p: p.combined_score, reverse=True)
+        recommended_ow = evaluated_ow[0]
+        alternatives_ow: list[RoundTripPair] = []
+        if req.include_alternatives:
+            chosen = [recommended_ow, fastest_pair]
+            for cand in evaluated_ow[1:]:
+                if cand.id == "fastest_baseline":
+                    continue
+                cand_out = cand.outbound.geometry.get("coordinates", [])
+                if not any(
+                    routes_nearly_identical(cand_out, c.outbound.geometry.get("coordinates", []), threshold_pct=90.0)
+                    for c in chosen
+                ):
+                    alternatives_ow.append(cand)
+                    chosen.append(cand)
+                if len(alternatives_ow) >= 2:
+                    break
+        elapsed_ms = int((time.perf_counter() - t0) * 1000)
+        response_ow = RoundTripResponse(
+            recommended=recommended_ow,
+            fastest_baseline=fastest_pair,
+            alternatives=alternatives_ow,
+            include_return=False,
+            compute_time_ms=elapsed_ms,
+            evaluated_pairs=len(evaluated_ow),
+            cached=False,
+            ztl_warnings=all_ztl_warnings,
+            ztl_blocked_zones=all_blocked_names,
+        )
+        ROUTE_CACHE.set(cache_key, response_ow)
+        return response_ow
+
     ret_ztl_only_model = (
         build_simplicity_custom_model(
             RoutePreferences(
@@ -299,8 +383,6 @@ async def solve_round_trip_core(req: RoundTripRequest, *, bypass_cache: bool = F
         else None
     )
 
-    out_full_model = build_simplicity_custom_model(prefs, strength_scale=1.0, ztl_block_features=out_ztl_feats)
-    out_gentle_model = build_simplicity_custom_model(prefs, strength_scale=0.55, ztl_block_features=out_ztl_feats)
     ret_full_model = build_simplicity_custom_model(prefs, strength_scale=1.0, ztl_block_features=ret_ztl_feats)
 
     fast_out_task = _gh_route(client, a, b, custom_model=out_ztl_only_model, epsilon=fast_eps, locale=locale)

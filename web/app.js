@@ -129,6 +129,7 @@
       queue_title: "User Feedback & Route Issues Queue",
       queue_desc: "Reports submitted from Android and the web portal.",
       footer_privacy: "Privacy-first telemetry · Zero raw GPS tracks stored on server",
+      footer_policy_link: "Privacy Policy",
     },
     it: {
       nav_portal: "App e Download",
@@ -255,6 +256,7 @@
       queue_title: "Coda Segnalazioni e Bug",
       queue_desc: "Segnalazioni inviate dall'app Android e dal portale web.",
       footer_privacy: "Telemetria privacy-first · Nessuna traccia GPS salvata sul server",
+      footer_policy_link: "Privacy",
     },
   };
 

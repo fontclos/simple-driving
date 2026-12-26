@@ -54,6 +54,7 @@ class CarRoutePreviewScreen(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var isLoading = true
+    private var includeReturn = true
     private var response: RoundTripResponse? = null
     private var pairs: List<RoundTripPair> = emptyList()
     private var selectedIndex = 0
@@ -90,6 +91,7 @@ class CarRoutePreviewScreen(
 
     private fun fetchRoutes() {
         val locale = container.repository.preferredLocale()
+        val withReturn = includeReturn
         scope.launch {
             isLoading = true
             errorMsg = null
@@ -100,6 +102,7 @@ class CarRoutePreviewScreen(
                     destination = destination,
                     preferences = ALWAYS_CALM_PREFERENCES,
                     locale = locale,
+                    includeReturn = withReturn,
                 )
             }.onSuccess { resp ->
                 response = resp
@@ -119,9 +122,28 @@ class CarRoutePreviewScreen(
 
     override fun onGetTemplate(): Template {
         val isIt = container.repository.preferredLocale() == "it"
+        val modeStrip = ActionStrip.Builder()
+            .addAction(
+                Action.Builder()
+                    .setTitle(
+                        if (includeReturn) {
+                            if (isIt) "A ↔ B" else "Round-trip"
+                        } else {
+                            if (isIt) "Solo andata" else "One-way"
+                        }
+                    )
+                    .setOnClickListener {
+                        includeReturn = !includeReturn
+                        fetchRoutes()
+                    }
+                    .build()
+            )
+            .build()
+
         val builder = RoutePreviewNavigationTemplate.Builder()
             .setTitle(destLabel)
             .setHeaderAction(Action.BACK)
+            .setActionStrip(modeStrip)
             .setLoading(isLoading)
 
         if (carContext.carAppApiLevel >= 4) {
@@ -154,17 +176,28 @@ class CarRoutePreviewScreen(
             val listBuilder = ItemList.Builder()
                 .setNoItemsMessage(errorMsg ?: if (isIt) "Nessun percorso trovato" else "No route found")
 
+            val withReturn = response?.includeReturn ?: includeReturn
             pairs.forEach { pair ->
                 val isRec = pair.id == response?.recommended?.id
                 val oneWaySec = pair.effectiveOutboundDurationS().roundToInt().coerceAtLeast(60).toLong()
                 val symPct = pair.symmetry.symmetryScore.roundToInt()
                 val titleSpan = SpannableString(
-                    if (isRec) {
-                        if (isIt) "  · Più semplice ($symPct% uguale)"
-                        else "  · Simplest ($symPct% same)"
+                    if (withReturn) {
+                        if (isRec) {
+                            if (isIt) "  · Più semplice ($symPct% uguale)"
+                            else "  · Simplest ($symPct% same)"
+                        } else {
+                            if (isIt) "  · Più veloce ($symPct% uguale)"
+                            else "  · Fastest ($symPct% same)"
+                        }
                     } else {
-                        if (isIt) "  · Più veloce ($symPct% uguale)"
-                        else "  · Fastest ($symPct% same)"
+                        if (isRec) {
+                            if (isIt) "  · Più semplice (Solo andata)"
+                            else "  · Simplest (One-way)"
+                        } else {
+                            if (isIt) "  · Più veloce (Solo andata)"
+                            else "  · Fastest (One-way)"
+                        }
                     }
                 ).apply {
                     setSpan(DurationSpan.create(oneWaySec), 0, 1, Spanned.SPAN_INCLUSIVE_INCLUSIVE)

@@ -295,59 +295,115 @@ fun PlannerScreen(
             }
 
             if (state.isDirectionsMode) {
-                // Compact Google Maps Directions Top Card (Back + A/B + Swap)
+                // Compact Google Maps Directions Top Card (Back + A/B + Swap + Round-trip / One-way selector)
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 6.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        IconButton(onClick = { viewModel.closeDirections() }) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(onClick = { viewModel.closeDirections() }) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { viewModel.openSearchSheet("origin") },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.background,
+                                ) {
+                                    Text(
+                                        text = state.origin?.label ?: if (isIt) "Scegli partenza" else "Choose start",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    )
+                                }
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { viewModel.openSearchSheet("dest") },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.background,
+                                ) {
+                                    Text(
+                                        text = state.destination?.label ?: if (isIt) "Scegli destinazione" else "Choose destination",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    )
+                                }
+                            }
+                            IconButton(onClick = { viewModel.swapEndpoints() }) {
+                                Icon(Icons.Rounded.SwapVert, contentDescription = "Swap")
+                            }
                         }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+
+                        // Round-trip (default) vs One-way segmented pill selector
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (state.includeReturn) GoogleBlueSoft else MaterialTheme.colorScheme.background,
+                                border = BorderStroke(
+                                    width = if (state.includeReturn) 1.5.dp else 1.dp,
+                                    color = if (state.includeReturn) GoogleBlue else MaterialTheme.colorScheme.outlineVariant,
+                                ),
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { viewModel.openSearchSheet("origin") },
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.background,
+                                    .weight(1f)
+                                    .clickable { viewModel.setIncludeReturn(true) },
                             ) {
                                 Text(
-                                    text = state.origin?.label ?: if (isIt) "Scegli partenza" else "Choose start",
+                                    text = if (isIt) "A ↔ B · Andata e ritorno" else "A ↔ B · Round-trip",
+                                    color = if (state.includeReturn) GoogleBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (state.includeReturn) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                 )
                             }
                             Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (!state.includeReturn) GoogleBlueSoft else MaterialTheme.colorScheme.background,
+                                border = BorderStroke(
+                                    width = if (!state.includeReturn) 1.5.dp else 1.dp,
+                                    color = if (!state.includeReturn) GoogleBlue else MaterialTheme.colorScheme.outlineVariant,
+                                ),
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { viewModel.openSearchSheet("dest") },
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.background,
+                                    .weight(1f)
+                                    .clickable { viewModel.setIncludeReturn(false) },
                             ) {
                                 Text(
-                                    text = state.destination?.label ?: if (isIt) "Scegli destinazione" else "Choose destination",
+                                    text = if (isIt) "A → B · Solo andata" else "A → B · One-way",
+                                    color = if (!state.includeReturn) GoogleBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (!state.includeReturn) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                 )
                             }
-                        }
-                        IconButton(onClick = { viewModel.swapEndpoints() }) {
-                            Icon(Icons.Rounded.SwapVert, contentDescription = "Swap")
                         }
                     }
                 }
@@ -667,7 +723,13 @@ fun PlannerScreen(
                     ) {
                         CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.5.dp)
                         Spacer(Modifier.width(10.dp))
-                        Text(if (isIt) "Calcolo percorso semplice e ritorno…" else "Finding simplest round trip…")
+                        Text(
+                            if (state.includeReturn) {
+                                if (isIt) "Calcolo percorso semplice e ritorno…" else "Finding simplest round trip…"
+                            } else {
+                                if (isIt) "Calcolo percorso semplice (solo andata)…" else "Finding simplest one-way route…"
+                            }
+                        )
                     }
                 }
             }
@@ -742,6 +804,7 @@ fun PlannerScreen(
                                     pair = pair,
                                     isSelected = isSelected,
                                     isRecommended = isRecommended,
+                                    includeReturn = resp.includeReturn,
                                     isIt = isIt,
                                     onClick = { viewModel.selectPair(pair.id) },
                                 )
@@ -760,7 +823,7 @@ fun PlannerScreen(
                                     if (isIt) "Gallerie offline ✓" else "Offline map ✓"
                                 else -> {
                                     val cams = (state.activePair?.outbound?.speedCameras?.size ?: 0) +
-                                        (state.activePair?.returnLeg?.speedCameras?.size ?: 0)
+                                        (if (resp.includeReturn) (state.activePair?.returnLeg?.speedCameras?.size ?: 0) else 0)
                                     if (isIt) "$cams autovelox" else "$cams cameras"
                                 }
                             }
@@ -1027,6 +1090,7 @@ private fun RoutePairCard(
     pair: RoundTripPair,
     isSelected: Boolean,
     isRecommended: Boolean,
+    includeReturn: Boolean,
     isIt: Boolean,
     onClick: () -> Unit,
 ) {
@@ -1059,10 +1123,18 @@ private fun RoutePairCard(
                 )
             }
             Text(
-                text = if (isRecommended) {
-                    if (isIt) "Più semplice · ${pair.symmetry.symmetryScore.roundToInt()}% uguale" else "Simplest · ${pair.symmetry.symmetryScore.roundToInt()}% same road"
+                text = if (includeReturn) {
+                    if (isRecommended) {
+                        if (isIt) "Più semplice · ${pair.symmetry.symmetryScore.roundToInt()}% uguale" else "Simplest · ${pair.symmetry.symmetryScore.roundToInt()}% same road"
+                    } else {
+                        if (isIt) "Più veloce · ${pair.symmetry.symmetryScore.roundToInt()}% uguale" else "Fastest · ${pair.symmetry.symmetryScore.roundToInt()}% same road"
+                    }
                 } else {
-                    if (isIt) "Più veloce · ${pair.symmetry.symmetryScore.roundToInt()}% uguale" else "Fastest · ${pair.symmetry.symmetryScore.roundToInt()}% same road"
+                    if (isRecommended) {
+                        if (isIt) "Più semplice · Solo andata" else "Simplest · One-way"
+                    } else {
+                        if (isIt) "Più veloce · Solo andata" else "Fastest · One-way"
+                    }
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = if (isRecommended) CalmGreen else MaterialTheme.colorScheme.onSurfaceVariant,

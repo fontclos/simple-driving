@@ -424,7 +424,23 @@ def _apply_estimates_to_pair(
     pair: RoundTripPair,
     out_est: TrafficLegEstimate,
     ret_est: TrafficLegEstimate,
+    *,
+    include_return: bool = True,
 ) -> RoundTripPair:
+    if not include_return:
+        total_s = round(out_est.duration_s, 1)
+        static_s = round(out_est.static_duration_s, 1)
+        delay_s = round(max(0.0, total_s - static_s), 1)
+        cong = _classify_congestion(total_s, static_s)
+        return pair.model_copy(
+            update={
+                "live_outbound_s": out_est.duration_s,
+                "live_return_s": None,
+                "live_total_s": total_s,
+                "live_delay_s": delay_s,
+                "live_congestion": cong,
+            }
+        )
     total_s = round(out_est.duration_s + ret_est.duration_s, 1)
     static_s = round(out_est.static_duration_s + ret_est.static_duration_s, 1)
     delay_s = round(max(0.0, total_s - static_s), 1)
@@ -457,7 +473,7 @@ def _apply_traffic_to_response(
         pair_est = per_pair.get(p.id)
         if pair_est is None:
             return p
-        return _apply_estimates_to_pair(p, pair_est[0], pair_est[1])
+        return _apply_estimates_to_pair(p, pair_est[0], pair_est[1], include_return=resp.include_return)
 
     rec = _enrich(resp.recommended)
     fast = _enrich(resp.fastest_baseline)
@@ -479,7 +495,7 @@ def _traffic_cache_key(a: LatLon, b: LatLon, resp: RoundTripResponse) -> str:
         f"{p.id}:{round(p.total_distance_m / 250.0)}"
         for p in [resp.recommended, resp.fastest_baseline, *resp.alternatives]
     )
-    return f"{a.lat:.4f},{a.lon:.4f}|{b.lat:.4f},{b.lon:.4f}|{pair_sig}"
+    return f"{a.lat:.4f},{a.lon:.4f}|{b.lat:.4f},{b.lon:.4f}|{int(resp.include_return)}|{pair_sig}"
 
 
 async def enrich_response_with_live_traffic(
@@ -541,7 +557,8 @@ async def enrich_response_with_live_traffic(
         if p.id not in unique_pairs:
             unique_pairs[p.id] = p
 
-    planned_calls = 2 * len(unique_pairs)
+    legs_per_pair = 2 if resp.include_return else 1
+    planned_calls = legs_per_pair * len(unique_pairs)
     if not WEEKLY_BUDGET.can_spend(planned_calls):
         print(
             f"[traffic] Weekly budget cap reached ({WEEKLY_BUDGET.used_7d()}/{WEEKLY_BUDGET.cap}); falling back to offline estimates",
@@ -558,14 +575,14 @@ async def enrich_response_with_live_traffic(
     # AND all other unique displayed pairs with corridor shaping points in ONE parallel wave!
     tasks: dict[tuple[str, str], Any] = {
         ("fastest_anchor", "out"): _query_google_leg(client, api_key, origin, destination),
-        ("fastest_anchor", "ret"): _query_google_leg(client, api_key, destination, origin),
     }
+    if resp.include_return:
+        tasks[("fastest_anchor", "ret")] = _query_google_leg(client, api_key, destination, origin)
 
     for pid, pair in unique_pairs.items():
         if pid == resp.fastest_baseline.id:
             continue
         out_via = sample_via_points(pair.outbound.geometry.get("coordinates", []), max_points=4)
-        ret_via = sample_via_points(pair.return_leg.geometry.get("coordinates", []), max_points=4)
         tasks[(pid, "out")] = _query_google_leg(
             client,
             api_key,
@@ -574,14 +591,16 @@ async def enrich_response_with_live_traffic(
             via_points=out_via,
             avoid_highways=pair.outbound.metrics.highway_pct < 5.0,
         )
-        tasks[(pid, "ret")] = _query_google_leg(
-            client,
-            api_key,
-            destination,
-            origin,
-            via_points=ret_via,
-            avoid_highways=pair.return_leg.metrics.highway_pct < 5.0,
-        )
+        if resp.include_return:
+            ret_via = sample_via_points(pair.return_leg.geometry.get("coordinates", []), max_points=4)
+            tasks[(pid, "ret")] = _query_google_leg(
+                client,
+                api_key,
+                destination,
+                origin,
+                via_points=ret_via,
+                avoid_highways=pair.return_leg.metrics.highway_pct < 5.0,
+            )
 
     keys = list(tasks.keys())
     raw_pairs = await asyncio.gather(*tasks.values())
@@ -591,9 +610,9 @@ async def enrich_response_with_live_traffic(
     err_map = {k: v[1] for k, v in zip(keys, raw_pairs)}
 
     fast_out_raw = raw_map[("fastest_anchor", "out")]
-    fast_ret_raw = raw_map[("fastest_anchor", "ret")]
-    if fast_out_raw is None or fast_ret_raw is None:
-        reason = err_map[("fastest_anchor", "out")] or err_map[("fastest_anchor", "ret")] or "unavailable"
+    fast_ret_raw = raw_map.get(("fastest_anchor", "ret")) if resp.include_return else (0.0, 0.0, 0.0)
+    if fast_out_raw is None or (resp.include_return and fast_ret_raw is None):
+        reason = err_map.get(("fastest_anchor", "out")) or err_map.get(("fastest_anchor", "ret")) or "unavailable"
         return resp.model_copy(
             update={
                 "traffic_status": reason,
@@ -609,13 +628,25 @@ async def enrich_response_with_live_traffic(
         congestion_level=_classify_congestion(fast_out_raw[0], fast_out_raw[1]),
         matched_corridor=True,
     )
-    fast_ret = TrafficLegEstimate(
-        duration_s=round(fast_ret_raw[0], 1),
-        static_duration_s=round(fast_ret_raw[1], 1),
-        delay_s=round(max(0.0, fast_ret_raw[0] - fast_ret_raw[1]), 1),
-        distance_m=round(fast_ret_raw[2], 1),
-        congestion_level=_classify_congestion(fast_ret_raw[0], fast_ret_raw[1]),
+    zero_est = TrafficLegEstimate(
+        duration_s=0.0,
+        static_duration_s=0.0,
+        delay_s=0.0,
+        distance_m=0.0,
+        congestion_level="light",
         matched_corridor=True,
+    )
+    fast_ret = (
+        TrafficLegEstimate(
+            duration_s=round(fast_ret_raw[0], 1),
+            static_duration_s=round(fast_ret_raw[1], 1),
+            delay_s=round(max(0.0, fast_ret_raw[0] - fast_ret_raw[1]), 1),
+            distance_m=round(fast_ret_raw[2], 1),
+            congestion_level=_classify_congestion(fast_ret_raw[0], fast_ret_raw[1]),
+            matched_corridor=True,
+        )
+        if resp.include_return and fast_ret_raw is not None
+        else zero_est
     )
 
     # Trip-level Google/GraphHopper static speed calibration ratio (clamped to sane bounds)
@@ -623,9 +654,9 @@ async def enrich_response_with_live_traffic(
     gh_fast_out_s = max(10.0, resp.fastest_baseline.outbound.metrics.duration_s)
     gh_fast_ret_s = max(10.0, resp.fastest_baseline.return_leg.metrics.duration_s)
     calib_out = max(0.75, min(3.5, fast_out.static_duration_s / gh_fast_out_s))
-    calib_ret = max(0.75, min(3.5, fast_ret.static_duration_s / gh_fast_ret_s))
+    calib_ret = max(0.75, min(3.5, fast_ret.static_duration_s / gh_fast_ret_s)) if resp.include_return else calib_out
     tf_out = max(0.95, min(1.85, fast_out.duration_s / max(fast_out.static_duration_s, 1.0)))
-    tf_ret = max(0.95, min(1.85, fast_ret.duration_s / max(fast_ret.static_duration_s, 1.0)))
+    tf_ret = max(0.95, min(1.85, fast_ret.duration_s / max(fast_ret.static_duration_s, 1.0))) if resp.include_return else tf_out
 
     per_pair: dict[str, tuple[TrafficLegEstimate, TrafficLegEstimate]] = {
         resp.fastest_baseline.id: (fast_out, fast_ret)
@@ -634,28 +665,40 @@ async def enrich_response_with_live_traffic(
         if pid == resp.fastest_baseline.id:
             continue
         out_est = _build_calibrated_leg(raw_map.get((pid, "out")), pair.outbound, calib_out, tf_out)
-        ret_est = _build_calibrated_leg(raw_map.get((pid, "ret")), pair.return_leg, calib_ret, tf_ret)
+        ret_est = (
+            _build_calibrated_leg(raw_map.get((pid, "ret")), pair.return_leg, calib_ret, tf_ret)
+            if resp.include_return
+            else zero_est
+        )
         per_pair[pid] = (out_est, ret_est)
 
     # Build summary metadata
-    fast_total_s = round(fast_out.duration_s + fast_ret.duration_s, 1)
-    fast_static_s = round(fast_out.static_duration_s + fast_ret.static_duration_s, 1)
+    fast_total_s = round(fast_out.duration_s + (fast_ret.duration_s if resp.include_return else 0.0), 1)
+    fast_static_s = round(fast_out.static_duration_s + (fast_ret.static_duration_s if resp.include_return else 0.0), 1)
     fast_delay_s = round(max(0.0, fast_total_s - fast_static_s), 1)
     fast_cong = _classify_congestion(fast_total_s, fast_static_s)
-    fast_total_mins = _leg_pair_mins(fast_out.duration_s, fast_ret.duration_s)
+    fast_total_mins = (
+        _leg_pair_mins(fast_out.duration_s, fast_ret.duration_s)
+        if resp.include_return
+        else max(1, round(fast_out.duration_s / 60.0))
+    )
 
     rec_out, rec_ret = per_pair[resp.recommended.id]
-    rec_total_s = round(rec_out.duration_s + rec_ret.duration_s, 1)
-    rec_static_s = round(rec_out.static_duration_s + rec_ret.static_duration_s, 1)
+    rec_total_s = round(rec_out.duration_s + (rec_ret.duration_s if resp.include_return else 0.0), 1)
+    rec_static_s = round(rec_out.static_duration_s + (rec_ret.static_duration_s if resp.include_return else 0.0), 1)
     rec_delay_s = round(max(0.0, rec_total_s - rec_static_s), 1)
     rec_cong = _classify_congestion(rec_total_s, rec_static_s)
-    rec_total_mins = _leg_pair_mins(rec_out.duration_s, rec_ret.duration_s)
+    rec_total_mins = (
+        _leg_pair_mins(rec_out.duration_s, rec_ret.duration_s)
+        if resp.include_return
+        else max(1, round(rec_out.duration_s / 60.0))
+    )
 
     all_congs = []
     max_delay_s = 0.0
     for o_e, r_e in per_pair.values():
-        t_s = o_e.duration_s + r_e.duration_s
-        s_s = o_e.static_duration_s + r_e.static_duration_s
+        t_s = o_e.duration_s + (r_e.duration_s if resp.include_return else 0.0)
+        s_s = o_e.static_duration_s + (r_e.static_duration_s if resp.include_return else 0.0)
         all_congs.append(_classify_congestion(t_s, s_s))
         max_delay_s = max(max_delay_s, max(0.0, t_s - s_s))
 
@@ -681,7 +724,7 @@ async def enrich_response_with_live_traffic(
         fastest_delay_s=fast_delay_s,
         fastest_congestion=fast_cong,
         recommended_outbound=rec_out,
-        recommended_return=rec_ret,
+        recommended_return=rec_ret if resp.include_return else None,
         recommended_total_s=rec_total_s,
         recommended_delay_s=rec_delay_s,
         recommended_congestion=rec_cong,

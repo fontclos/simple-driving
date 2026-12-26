@@ -57,6 +57,7 @@ data class MainUiState(
 
     val ztlZones: List<ZtlZoneItem> = emptyList(),
     val showZtlOverlay: Boolean = true,
+    val includeReturn: Boolean = true,
 
     val isPlanning: Boolean = false,
     val routeResponse: RoundTripResponse? = null,
@@ -439,6 +440,14 @@ class MainViewModel(
         }
     }
 
+    fun setIncludeReturn(includeReturn: Boolean) {
+        if (_uiState.value.includeReturn == includeReturn) return
+        _uiState.update { it.copy(includeReturn = includeReturn) }
+        if (_uiState.value.origin != null && _uiState.value.destination != null) {
+            planRoundTrip()
+        }
+    }
+
     fun planRoundTrip() {
         val state = _uiState.value
         val o = state.origin ?: return
@@ -452,6 +461,7 @@ class MainViewModel(
                     destination = d.latLon,
                     preferences = ALWAYS_CALM_PREFERENCES,
                     locale = state.locale,
+                    includeReturn = state.includeReturn,
                 )
             }.onSuccess { resp ->
                 _uiState.update {
@@ -466,7 +476,7 @@ class MainViewModel(
                 _uiState.update {
                     it.copy(
                         isPlanning = false,
-                        plannerError = err.message ?: "Could not plan round trip",
+                        plannerError = err.message ?: "Could not plan route",
                     )
                 }
             }
@@ -533,8 +543,9 @@ class MainViewModel(
     fun endNavigation() {
         val nav = navigationController.state.value
         val wasOutbound = !nav.isReturnLeg
+        val isRoundTrip = _uiState.value.routeResponse?.includeReturn ?: (_uiState.value.savedTrip != null)
         navigationController.stopNavigation()
-        if (wasOutbound) {
+        if (wasOutbound && isRoundTrip) {
             viewModelScope.launch {
                 runCatching { repository.markReadyForReturn() }
             }

@@ -286,3 +286,54 @@ def score_round_trip_pair(
         avg_simplicity_score=avg_simplicity,
         combined_score=round(combined, 1),
     )
+
+
+def score_one_way_pair(
+    pair_id: str,
+    strategy_label: str,
+    outbound: LegRoute,
+    fastest_outbound_duration_s: float,
+    prefs: RoutePreferences,
+) -> RoundTripPair:
+    """Evaluate a one-way A->B route purely on calm simplicity and time budget."""
+    out_coords = outbound.geometry.get("coordinates", [])
+    total_duration_s = round(outbound.metrics.duration_s, 1)
+    total_distance_m = round(outbound.metrics.distance_m, 1)
+    overhead_pct = round(
+        100.0 * (total_duration_s - fastest_outbound_duration_s) / max(fastest_outbound_duration_s, 1.0),
+        1,
+    )
+    if abs(overhead_pct) < 0.05:
+        overhead_pct = 0.0
+
+    simplicity = round(outbound.metrics.simplicity_score, 1)
+    mild_time_pen = 0.14 * max(0.0, overhead_pct)
+    over_budget_pen = 1.15 * max(0.0, overhead_pct - prefs.max_detour_pct)
+    combined = max(0.0, min(100.0, simplicity - mild_time_pen - over_budget_pen))
+
+    symmetry = SymmetryMetrics(
+        spatial_overlap_pct=100.0,
+        outbound_in_return_pct=100.0,
+        return_in_outbound_pct=100.0,
+        shared_road_names_pct=100.0,
+        shared_roads=list(outbound.metrics.named_roads),
+        symmetry_score=100.0,
+    )
+    empty_ml = {"type": "MultiLineString", "coordinates": []}
+
+    return RoundTripPair(
+        id=pair_id,
+        strategy_label=strategy_label,
+        outbound=outbound,
+        return_leg=outbound,
+        symmetry=symmetry,
+        shared_geometry={"type": "MultiLineString", "coordinates": [out_coords]} if out_coords else empty_ml,
+        outbound_only_geometry=empty_ml,
+        return_only_geometry=empty_ml,
+        total_duration_s=total_duration_s,
+        total_distance_m=total_distance_m,
+        time_overhead_vs_fastest_pct=overhead_pct,
+        avg_simplicity_score=simplicity,
+        combined_score=round(combined, 1),
+    )
+

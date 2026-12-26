@@ -884,6 +884,7 @@ async def plan_round_trip_get(
     symmetry_strength: float = Query(0.85, ge=0.0, le=1.0),
     max_detour_pct: float = Query(35.0, ge=5.0, le=150.0),
     corridor_radius_m: float = Query(80.0, ge=30.0, le=250.0),
+    include_return: bool = Query(True),
     include_alternatives: bool = Query(True),
     include_traffic: bool = Query(True),
     departure_time: str | None = Query(None),
@@ -909,6 +910,7 @@ async def plan_round_trip_get(
             max_detour_pct=max_detour_pct,
             corridor_radius_m=corridor_radius_m,
         ),
+        include_return=include_return,
         include_alternatives=include_alternatives,
         include_traffic=include_traffic,
         departure_time=departure_time,
@@ -970,6 +972,10 @@ async def reverse(
 
 # Serve bilingual Simple Driving Web Portal (Landing, Invite Registration, Download Hub & Admin KPIs)
 if WEB_DIR.exists():
+    @app.get("/privacy", include_in_schema=False)
+    async def serve_privacy_policy() -> FileResponse:
+        return FileResponse(WEB_DIR / "privacy.html")
+
     @app.get("/login", include_in_schema=False)
     @app.get("/invite", include_in_schema=False)
     @app.get("/reset-password", include_in_schema=False)
